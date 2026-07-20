@@ -1,33 +1,50 @@
 # Roulette
-The classic casino game now in Minecraft, no need for texture packs.
 
-# Roulette (Premium)
-Roulette Premium is an enhanced version of Roulette, available at [BuiltByBit](https://builtbybit.com/resources/roulette.77010/) and [Polymart](https://polymart.org/product/8472/roulette).
+[![CI](https://github.com/siberanka/Roulette/actions/workflows/ci.yml/badge.svg)](https://github.com/siberanka/Roulette/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/siberanka/Roulette/actions/workflows/codeql.yml/badge.svg)](https://github.com/siberanka/Roulette/actions/workflows/codeql.yml)
+[![Latest release](https://img.shields.io/github/v/release/siberanka/Roulette)](https://github.com/siberanka/Roulette/releases/latest)
 
-Full message from the developer on the [Discord server](https://discord.gg/MHZZHfMzgA):
->Hey @Roulette!
->
->I want to share some important news about Roulette and where the plugin is heading.
->
->I first released Roulette for free on Spigot back in July 2020. Since then, it’s grown way more than I expected, over 21,000 downloads and 76 reviews. Many servers have been using it for years, and I’m really grateful for all the support.
->
->But here’s the thing: I don’t work as a developer outside of Minecraft plugins, and my time is limited. The only way I can keep putting time into updates and improvements is by making Roulette a paid plugin.
->
->[So, from now on, Roulette will be available as a premium resource on BuiltByBit (aka. MC-Market)](https://builtbybit.com/resources/roulette.77010/)
->
->The premium version already includes several new features (and more coming soon):
->- All roulette bets implemented, including split, street, corner, six line, basket, and red snake.
->- Croupier tipping system with PlaceholderAPI support and custom thank-you messages.
->- Quick bet movement with a simple menu to switch slots.
->- Voucher rewards, only given when winnings exceed a set threshold.
->- Force winning slot option at any stage of the game.
->- `/roulette move <name>` command (self explanatory).
->- And much, much more!
->
->[Click here to watch the video of the new features](https://www.youtube.com/watch?v=8WFTR2HpYRA)
->
->I know this is a big change, especially since Roulette has been free for so long. But this is the only way I can realistically keep the project alive and keep improving it. Thanks for understanding, and thanks for sticking with me through all these years.
->
->(Yes, you're allowed to be angry with me)
->
-> I’ll keep updating Roulette on [Spigot](https://www.spigotmc.org/resources/roulette.82197/), but only supporting newer Minecraft versions; no more features.
+A production-hardened implementation of the classic casino game for Minecraft servers. It renders roulette tables without requiring a resource pack and supports Vault or PlayerPoints economies.
+
+Minecraft sunucuları için production odaklı, güvenliği güçlendirilmiş klasik rulet eklentisi. Kaynak paketi gerektirmeden rulet masalarını gösterir; Vault veya PlayerPoints ekonomi altyapısını destekler.
+
+## Compatibility / Uyumluluk
+
+- Minecraft Java Edition 1.21.x and 26.x
+- Spigot/Paper, compiled against the 1.21.1 API for a shared compatibility baseline
+- Java 21 for Minecraft 1.21.x; Java 25 for Minecraft 26.x
+- Required plugins / Zorunlu eklentiler: PacketEvents 2.13+, Vault
+- Optional / İsteğe bağlı: EssentialsX, PlaceholderAPI, PlayerPoints and supported protocol bridges
+
+> Paper 26.1 introduced world-storage changes. Back up the entire server before upgrading. / Paper 26.1 dünya depolama biçimini değiştirdi; yükseltmeden önce sunucunun tam yedeğini alın.
+
+## Quick start / Hızlı başlangıç
+
+1. Install the Java version required by your server: Java 21 for 1.21.x, Java 25 for 26.x.
+2. Install PacketEvents, Vault and an economy provider.
+3. Put the release JAR in `plugins/`, then start the server.
+4. Use `/roulette create <name> <american|european>` as an operator.
+
+1. Sunucunuzun istediği Java sürümünü kurun: 1.21.x için Java 21, 26.x için Java 25.
+2. PacketEvents, Vault ve bir ekonomi sağlayıcısı yükleyin.
+3. Release JAR dosyasını `plugins/` klasörüne koyup sunucuyu başlatın.
+4. OP olarak `/roulette create <isim> <american|european>` komutunu kullanın.
+
+## Updates / Güncellemeler
+
+The plugin checks `siberanka/Roulette` releases asynchronously. Console and online players with `roulette.update` (OP by default) are notified when a newer release exists. It never downloads or installs code automatically.
+
+Eklenti `siberanka/Roulette` release kayıtlarını ana sunucu thread’ini bloklamadan denetler. Yeni sürüm bulunduğunda konsola ve `roulette.update` yetkili çevrim içi oyunculara (varsayılan OP) bildirim gönderir. Kod indirme veya otomatik kurulum yapmaz.
+
+## Documentation / Dokümantasyon
+
+Commands, permissions, configuration, security behavior, build instructions, migration notes and the premium-edition notice are documented in the **[Wiki / Türkçe ve English rehber](wiki.md)**.
+
+Komutlar, yetkiler, yapılandırma, güvenlik davranışları, derleme, yükseltme notları ve premium sürüm bilgisi **[Wiki / Türkçe ve English rehber](wiki.md)** içinde yer alır.
+
+## Authors / Yazarlar
+
+- Matsubara — original project and core implementation
+- SiberAnka — Minecraft 1.21.x/26.x compatibility fork, security hardening, release automation and update notifications
+
+Licensed under the [GNU General Public License v3.0](LICENSE).
