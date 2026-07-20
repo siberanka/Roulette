@@ -1,5 +1,7 @@
 package me.matsubara.roulette.model.stand.data;
 
+import me.matsubara.roulette.logging.ErrorReporter;
+
 import lombok.Getter;
 import me.matsubara.roulette.model.stand.PacketStand;
 import me.matsubara.roulette.util.Reflection;
@@ -41,7 +43,7 @@ public enum ItemSlot {
                 return field.invoke();
             }
         } catch (Throwable exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("An NMS equipment slot could not be resolved.", exception);
         }
         return null;
     }

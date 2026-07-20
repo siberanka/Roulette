@@ -3,6 +3,7 @@ package me.matsubara.roulette.manager;
 import com.google.common.base.Predicates;
 import lombok.Getter;
 import me.matsubara.roulette.RoulettePlugin;
+import me.matsubara.roulette.logging.ErrorReporter;
 import me.matsubara.roulette.file.Messages;
 import me.matsubara.roulette.game.Game;
 import me.matsubara.roulette.game.data.Chip;
@@ -51,7 +52,7 @@ public final class ChipManager {
             configuration.load(file);
             update();
         } catch (IOException | InvalidConfigurationException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("chips.yml could not be loaded.", exception);
         }
     }
 
@@ -176,7 +177,7 @@ public final class ChipManager {
             configuration.load(file);
             update();
         } catch (IOException | InvalidConfigurationException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("chips.yml could not be reloaded.", exception);
         }
     }
 }

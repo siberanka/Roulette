@@ -40,6 +40,8 @@ permissions:
       roulette.create: true
       roulette.delete: true
       roulette.delete.others: true
+      roulette.edit: true
+      roulette.edit.others: true
       roulette.force: true
       roulette.map: true
       roulette.reload: true
@@ -53,6 +55,12 @@ permissions:
   roulette.delete:
     default: op
   roulette.delete.others:
+    default: op
+  roulette.edit:
+    description: Allows editing owned Roulette tables.
+    default: op
+  roulette.edit.others:
+    description: Allows editing Roulette tables owned by other players.
     default: op
   roulette.force:
     default: op

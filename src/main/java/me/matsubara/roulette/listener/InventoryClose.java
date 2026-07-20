@@ -7,6 +7,7 @@ import me.matsubara.roulette.gui.BetsGUI;
 import me.matsubara.roulette.gui.ChipGUI;
 import me.matsubara.roulette.gui.ConfirmGUI;
 import me.matsubara.roulette.gui.GameGUI;
+import me.matsubara.roulette.gui.RouletteGUI;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -28,16 +29,18 @@ public final class InventoryClose implements Listener {
         if (!(event.getPlayer() instanceof Player player)) return;
 
         Inventory inventory = event.getInventory();
-        if (plugin.isShuttingDown()) {
-            if (inventory.getHolder() instanceof me.matsubara.roulette.gui.RouletteGUI gui) gui.invalidate();
-            return;
-        }
+        if (!(inventory.getHolder() instanceof RouletteGUI rouletteGUI)) return;
+
+        boolean wasCurrent = plugin.getGuiSessionRegistry().owns(player, rouletteGUI);
+        plugin.getGuiSessionRegistry().close(player, rouletteGUI);
 
         if (inventory.getHolder() instanceof GameGUI gui) {
             int taskId = gui.getTaskId();
             if (taskId != -1) plugin.getServer().getScheduler().cancelTask(taskId);
             return;
         }
+
+        if (plugin.isShuttingDown() || !wasCurrent || !player.isOnline()) return;
 
         Game game = plugin.getGameManager().getGameByPlayer(player);
         if (game == null) return;
@@ -55,16 +58,18 @@ public final class InventoryClose implements Listener {
             // The time for selecting a chip is over.
             if (game.getState().isSpinning()) return;
 
-            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> plugin.runSafely(
+                    "The required chip menu could not be restored safely.", () -> {
+                if (!player.isOnline() || plugin.getGameManager().getGameByPlayer(player) != game) return;
                 // Ignore bet-all inventory.
                 if (player.getOpenInventory().getTopInventory().getHolder() instanceof ConfirmGUI confirm) {
                     if (confirm.getType() == ConfirmGUI.ConfirmType.BET_ALL) return;
                 }
+                if (player.getOpenInventory().getTopInventory().getHolder() instanceof RouletteGUI) return;
 
-                // The player closed the chip menu but didn't select a chip, re-open menu.
-                player.openInventory(chip.getInventory());
-                chip.updateInventory();
-            }, 2L);
+                // Never revive an invalidated holder; issue a fresh authoritative session.
+                new ChipGUI(game, player, chip.isNewBet(), chip.getCurrentPage());
+            }), 2L);
             return;
         }
 
@@ -90,12 +95,14 @@ public final class InventoryClose implements Listener {
         // The player closed the confirm bet-all menu but didn't confirmed, re-open the chip menu.
         runTask(() -> {
             ChipGUI chip = gui.getSourceGUI();
-            player.openInventory(chip.getInventory());
-            chip.updateInventory();
+            if (chip == null || !player.isOnline()) return;
+            new ChipGUI(game, player, chip.isNewBet(), gui.getPreviousPage());
         });
     }
 
     private void runTask(Runnable runnable) {
-        plugin.getServer().getScheduler().runTask(plugin, runnable);
+        if (plugin.isShuttingDown()) return;
+        plugin.getServer().getScheduler().runTask(plugin,
+                () -> plugin.runSafely("A menu recovery action failed safely.", runnable));
     }
 }

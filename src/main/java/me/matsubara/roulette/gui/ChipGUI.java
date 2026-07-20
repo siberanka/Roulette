@@ -45,14 +45,20 @@ public final class ChipGUI extends RouletteGUI {
     private static final int[] HOTBAR = {19, 20, 21, 22, 23, 24, 25};
 
     public ChipGUI(@NotNull Game game, @NotNull Player player, boolean isNewBet) {
+        this(game, player, isNewBet, 0);
+    }
+
+    public ChipGUI(@NotNull Game game, @NotNull Player player, boolean isNewBet, int currentPage) {
         super(game.getPlugin(), "chip-menu", true);
         this.game = game;
         this.player = player;
         this.isNewBet = isNewBet;
         this.inventory = plugin.getServer().createInventory(this, 36);
+        this.currentPage = Math.max(0, currentPage);
 
-        player.openInventory(inventory);
         updateInventory();
+        openInventory(player, inventory);
+        updateTitle();
     }
 
     @Override
@@ -64,7 +70,8 @@ public final class ChipGUI extends RouletteGUI {
         List<Chip> chips = chipManager.getChipsByGame(game);
 
         // Page formula.
-        pages = (int) (Math.ceil((double) chips.size() / SLOTS.length));
+        pages = Math.max(1, (int) Math.ceil((double) chips.size() / SLOTS.length));
+        currentPage = Math.min(currentPage, pages - 1);
 
         ItemStack background = new ItemBuilder(Material.GRAY_STAINED_GLASS_PANE)
                 .setDisplayName("&7")
@@ -110,6 +117,12 @@ public final class ChipGUI extends RouletteGUI {
         }
 
         // Update inventory title to show the current page.
+        protectContents();
+        updateTitle();
+    }
+
+    private void updateTitle() {
+        if (player.getOpenInventory().getTopInventory() != inventory) return;
         InventoryUpdate.updateInventory(player, Config.CHIP_MENU_TITLE.asStringTranslated()
                 .replace("%page%", String.valueOf(currentPage + 1))
                 .replace("%max%", String.valueOf(pages)));
@@ -124,6 +137,7 @@ public final class ChipGUI extends RouletteGUI {
 
         ItemStack current = event.getCurrentItem();
         if (current == null) return;
+        if (!event.getClick().isLeftClick() && !event.getClick().isRightClick()) return;
 
         if (isCustomItem(current, "bet-all")) {
             // Open confirm gui.

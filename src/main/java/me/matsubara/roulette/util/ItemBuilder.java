@@ -3,6 +3,7 @@ package me.matsubara.roulette.util;
 import com.cryptomorin.xseries.reflection.XReflection;
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.Multimap;
+import me.matsubara.roulette.logging.ErrorReporter;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
@@ -230,7 +231,7 @@ public final class ItemBuilder {
             try {
                 SET_BASE_POTION_TYPE.invoke(meta, type);
             } catch (Throwable throwable) {
-                throwable.printStackTrace();
+                ErrorReporter.report("A potion item could not be configured.", throwable);
             }
         } else {
             meta.setBasePotionData(new org.bukkit.potion.PotionData(type));

@@ -61,7 +61,7 @@ public final class SessionResultGUI extends RouletteGUI {
         this.inventory = plugin.getServer().createInventory(this, 36);
         this.currentPage = currentPage;
 
-        player.openInventory(inventory);
+        openInventory(player, inventory);
         updateInventory();
     }
 
@@ -73,7 +73,8 @@ public final class SessionResultGUI extends RouletteGUI {
         List<PlayerResult> results = session.results();
 
         // Page formula.
-        pages = (int) (Math.ceil((double) results.size() / SLOTS.length));
+        pages = Math.max(1, (int) Math.ceil((double) results.size() / SLOTS.length));
+        currentPage = Math.max(0, Math.min(currentPage, pages - 1));
 
         ItemStack background = new ItemBuilder(Material.GRAY_STAINED_GLASS_PANE)
                 .setDisplayName("&7")
@@ -152,10 +153,9 @@ public final class SessionResultGUI extends RouletteGUI {
         if (meta == null) return;
 
         Integer resultIndex = meta.getPersistentDataContainer().get(plugin.getPlayerResultIndexKey(), PersistentDataType.INTEGER);
-        if (resultIndex == null) return;
+        if (resultIndex == null || resultIndex < 0 || resultIndex >= session.results().size()) return;
 
         PlayerResult result = session.results().get(resultIndex);
-        if (result == null) return;
 
         ClickType click = event.getClick();
         boolean left = click.isLeftClick(), right = click.isRightClick();

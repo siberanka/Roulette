@@ -45,7 +45,7 @@ public class TableGUI extends RouletteGUI {
         fillInventory();
 
         // Open inventory.
-        player.openInventory(inventory);
+        openInventory(player, inventory);
     }
 
     private void fillInventory() {

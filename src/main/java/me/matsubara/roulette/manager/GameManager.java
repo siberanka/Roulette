@@ -9,6 +9,7 @@ import me.matsubara.roulette.game.Game;
 import me.matsubara.roulette.game.GameRule;
 import me.matsubara.roulette.game.GameType;
 import me.matsubara.roulette.listener.protocol.SteerVehicle;
+import me.matsubara.roulette.logging.ErrorReporter;
 import me.matsubara.roulette.model.Model;
 import me.matsubara.roulette.npc.NPC;
 import me.matsubara.roulette.util.ParrotUtils;
@@ -39,6 +40,7 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.invoke.MethodHandle;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Getter
 public final class GameManager extends BukkitRunnable implements Listener {
@@ -49,6 +51,7 @@ public final class GameManager extends BukkitRunnable implements Listener {
     private File file;
     private FileConfiguration configuration;
     private final Map<String, FileConfiguration> models = new HashMap<>();
+    private final AtomicBoolean inputFallbackReported = new AtomicBoolean();
 
     private static final Class<?> INPUT = Reflection.getUnversionedClass("org.bukkit.Input");
     private static final MethodHandle GET_CURRENT_INPUT = Reflection.getMethod(Player.class, "getCurrentInput", false);
@@ -108,7 +111,10 @@ public final class GameManager extends BukkitRunnable implements Listener {
         try {
             Object input = GET_CURRENT_INPUT.invoke(player);
             return (boolean) IS_SNEAK.invoke(input);
-        } catch (Throwable ignored) {
+        } catch (Throwable throwable) {
+            if (inputFallbackReported.compareAndSet(false, true)) {
+                ErrorReporter.report("Modern sneak input could not be read; Bukkit sneak state fallback is active.", throwable);
+            }
             return sneaking;
         }
     }
@@ -123,7 +129,7 @@ public final class GameManager extends BukkitRunnable implements Listener {
             configuration.load(file);
             loadGames();
         } catch (IOException | InvalidConfigurationException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("games.yml could not be loaded.", exception);
         }
     }
 
@@ -427,7 +433,7 @@ public final class GameManager extends BukkitRunnable implements Listener {
         try {
             configuration.save(file);
         } catch (IOException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("games.yml could not be saved.", exception);
         }
     }
 
@@ -437,7 +443,7 @@ public final class GameManager extends BukkitRunnable implements Listener {
             configuration.load(file);
             loadGames();
         } catch (IOException | InvalidConfigurationException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("games.yml could not be reloaded.", exception);
         }
     }
 }

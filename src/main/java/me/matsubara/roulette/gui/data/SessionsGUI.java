@@ -54,7 +54,7 @@ public final class SessionsGUI extends RouletteGUI {
         this.format = new SimpleDateFormat(Config.DATE_FORMAT.asString());
         this.currentPage = currentPage;
 
-        player.openInventory(inventory);
+        openInventory(player, inventory);
         updateInventory();
     }
 
@@ -66,7 +66,8 @@ public final class SessionsGUI extends RouletteGUI {
         List<RouletteSession> sessions = plugin.getDataManager().getSessions();
 
         // Page formula.
-        pages = (int) (Math.ceil((double) sessions.size() / SLOTS.length));
+        pages = Math.max(1, (int) Math.ceil((double) sessions.size() / SLOTS.length));
+        currentPage = Math.max(0, Math.min(currentPage, pages - 1));
 
         ItemStack background = new ItemBuilder(Material.GRAY_STAINED_GLASS_PANE)
                 .setDisplayName("&7")

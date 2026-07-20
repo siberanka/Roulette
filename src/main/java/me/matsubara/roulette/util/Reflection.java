@@ -1,5 +1,7 @@
 package me.matsubara.roulette.util;
 
+import me.matsubara.roulette.logging.ErrorReporter;
+
 import com.cryptomorin.xseries.reflection.XReflection;
 import com.cryptomorin.xseries.reflection.minecraft.MinecraftClassHandle;
 import com.cryptomorin.xseries.reflection.minecraft.MinecraftMapping;
@@ -24,7 +26,7 @@ public final class Reflection {
         try {
             return handle.invoke();
         } catch (Throwable throwable) {
-            throwable.printStackTrace();
+            ErrorReporter.report("A reflected static value could not be read.", throwable);
             return null;
         }
     }
@@ -45,7 +47,7 @@ public final class Reflection {
             if (isGetter) return LOOKUP.unreflectGetter(field);
             return LOOKUP.unreflectSetter(field);
         } catch (ReflectiveOperationException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("A reflected field setter could not be created.", exception);
             return null;
         }
     }
@@ -57,7 +59,7 @@ public final class Reflection {
 
             return LOOKUP.unreflectConstructor(constructor);
         } catch (ReflectiveOperationException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("A reflected constructor could not be created.", exception);
             return null;
         }
     }
@@ -67,7 +69,7 @@ public final class Reflection {
             return MethodHandles.privateLookupIn(clazz, LOOKUP)
                     .findConstructor(clazz, MethodType.methodType(void.class, parameterTypes));
         } catch (Throwable throwable) {
-            throwable.printStackTrace();
+            ErrorReporter.report("A private reflected constructor could not be created.", throwable);
             return null;
         }
     }
@@ -82,7 +84,7 @@ public final class Reflection {
             method.setAccessible(true);
             return LOOKUP.unreflect(method);
         } catch (ReflectiveOperationException exception) {
-            if (printStackTrace) exception.printStackTrace();
+            if (printStackTrace) ErrorReporter.report("A reflected method could not be resolved.", exception);
             return null;
         }
     }
@@ -114,7 +116,7 @@ public final class Reflection {
                     return getMethod(refc, extra, type, isStatic, printStackTrace, rest);
                 }
             }
-            if (printStackTrace) exception.printStackTrace();
+            if (printStackTrace) ErrorReporter.report("A reflected method alias could not be resolved.", exception);
             return null;
         }
     }
@@ -139,7 +141,7 @@ public final class Reflection {
                 return getField(refc, instc, extraNames[0], isGetter, removeFirst(extraNames));
             }
         } catch (IllegalAccessException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("A reflected field value could not be read.", exception);
         }
 
         return null;

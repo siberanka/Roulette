@@ -124,11 +124,13 @@ public final class UpdateChecker implements Listener {
                 return new Release(tag, "https://github.com/" + repository + "/releases/tag/" + encodedTag);
             }
         } catch (IOException exception) {
-            plugin.getLogger().warning("GitHub update check failed: " + exception.getMessage());
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "GitHub update check failed.", exception);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
         } catch (RuntimeException exception) {
-            plugin.getLogger().warning("GitHub update check was safely aborted: " + exception.getMessage());
+            plugin.getLogger().log(java.util.logging.Level.WARNING,
+                    "GitHub update check was safely aborted.",
+                    exception);
         }
         return null;
     }

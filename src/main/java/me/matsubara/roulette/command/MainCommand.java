@@ -112,11 +112,14 @@ public final class MainCommand implements CommandExecutor, TabCompleter {
                         CompletableFuture.runAsync(plugin::updateConfigs, plugin.getPool())
                                 .whenComplete((ignored, error) -> plugin.getServer().getScheduler().runTask(plugin, () -> {
                                     if (error != null) {
-                                        plugin.getLogger().severe("Configuration reload failed safely: " + error.getMessage());
+                                        plugin.getLogger().log(java.util.logging.Level.SEVERE,
+                                                "Configuration reload failed safely.",
+                                                error);
                                         return;
                                     }
 
                                     ConfigValue.ALL_VALUES.forEach(ConfigValue::reloadValue);
+                                    plugin.getErrorReporter().reloadConfiguration();
                                     plugin.resetEconomyProvider();
                                     plugin.reloadAbbreviations();
                                     plugin.getChipManager().reloadConfig();
@@ -260,12 +263,16 @@ public final class MainCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        // The model was created looking to the opposite side, so removing BlockFace#getOppositeFace() will work.
-        Location location = player
-                .getTargetBlock(null, 15)
-                .getLocation()
-                .add(0.5d, 1.0d, 0.5d)
-                .setDirection(PluginUtils.getDirection(PluginUtils.getFace(player.getLocation().getYaw())));
+        // Anchor the model to the block containing the player's feet. The previous
+        // target-block lookup could select an air/block surface at eye level and place
+        // the entire model one or two blocks above the administrator.
+        Location feet = player.getLocation();
+        Location location = new Location(
+                player.getWorld(),
+                feet.getBlockX() + 0.5d,
+                feet.getBlockY(),
+                feet.getBlockZ() + 0.5d)
+                .setDirection(PluginUtils.getDirection(PluginUtils.getFace(feet.getYaw())));
 
         manager.addFreshGame(
                 name,

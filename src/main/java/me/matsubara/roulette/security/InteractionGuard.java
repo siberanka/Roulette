@@ -53,13 +53,15 @@ public final class InteractionGuard {
         COMMAND,
         GUI,
         ENTITY_PACKET,
+        NPC_EDITOR,
         VEHICLE_PACKET
     }
 
     public enum Operation {
         BET_TRANSACTION,
         JOIN_GAME,
-        REFUND
+        REFUND,
+        LEAVE_GAME
     }
 
     private record RateKey(UUID playerId, Channel channel) {

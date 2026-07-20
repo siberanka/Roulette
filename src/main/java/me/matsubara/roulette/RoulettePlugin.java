@@ -18,6 +18,7 @@ import me.matsubara.roulette.game.data.Bet;
 import me.matsubara.roulette.game.data.Slot;
 import me.matsubara.roulette.game.data.WinData;
 import me.matsubara.roulette.gui.RouletteGUI;
+import me.matsubara.roulette.gui.GuiSessionRegistry;
 import me.matsubara.roulette.hook.EssXExtension;
 import me.matsubara.roulette.hook.PAPIExtension;
 import me.matsubara.roulette.hook.RExtension;
@@ -31,6 +32,7 @@ import me.matsubara.roulette.listener.PlayerQuit;
 import me.matsubara.roulette.listener.npc.PlayerNPCInteract;
 import me.matsubara.roulette.listener.protocol.SteerVehicle;
 import me.matsubara.roulette.listener.protocol.UseEntity;
+import me.matsubara.roulette.logging.ErrorReporter;
 import me.matsubara.roulette.manager.*;
 import me.matsubara.roulette.manager.data.DataManager;
 import me.matsubara.roulette.manager.data.PlayerResult;
@@ -84,8 +86,10 @@ public final class RoulettePlugin extends JavaPlugin {
     private DataManager dataManager;
     private WinnerManager winnerManager;
     private UpdateChecker updateChecker;
+    private ErrorReporter errorReporter;
 
     private final InteractionGuard interactionGuard = new InteractionGuard();
+    private final GuiSessionRegistry guiSessionRegistry = new GuiSessionRegistry(this);
     private volatile boolean shuttingDown;
 
     private final Map<String, RExtension<?>> extensions = new HashMap<>();
@@ -95,7 +99,12 @@ public final class RoulettePlugin extends JavaPlugin {
             30L,
             TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(256),
-            new ThreadFactoryBuilder().setNameFormat("roulette-worker-%d").setDaemon(true).build(),
+            new ThreadFactoryBuilder()
+                    .setNameFormat("roulette-worker-%d")
+                    .setDaemon(true)
+                    .setUncaughtExceptionHandler((thread, failure) ->
+                            ErrorReporter.report("Uncaught worker failure on " + thread.getName() + '.', failure))
+                    .build(),
             new ThreadPoolExecutor.AbortPolicy());
 
     // NPC Pool.
@@ -134,15 +143,24 @@ public final class RoulettePlugin extends JavaPlugin {
     public NamespacedKey customizationGroupIdKey = new NamespacedKey(this, "CustomizationGroupID");
     public NamespacedKey sessionKey = new NamespacedKey(this, "Session");
     public NamespacedKey playerResultIndexKey = new NamespacedKey(this, "PlayerResultIndex");
+    public NamespacedKey menuSessionKey = new NamespacedKey(this, "MenuSession");
+    public NamespacedKey menuSlotKey = new NamespacedKey(this, "MenuSlot");
 
     @Override
     public void onLoad() {
-        PacketEvents.setAPI(SpigotPacketEventsBuilder.build(this));
-        PacketEvents.getAPI().load();
+        saveDefaultConfig();
+        errorReporter = ErrorReporter.install(this);
+        try {
+            PacketEvents.setAPI(SpigotPacketEventsBuilder.build(this));
+            PacketEvents.getAPI().load();
+        } catch (Throwable throwable) {
+            ErrorReporter.report("PacketEvents could not be loaded.", throwable);
+            throw throwable;
+        }
 
         messages = new Messages(this);
-        saveDefaultConfig();
         updateConfigs();
+        errorReporter.reloadConfiguration();
     }
 
     @Override
@@ -274,7 +292,8 @@ public final class RoulettePlugin extends JavaPlugin {
             extensions.put(pluginName, extension);
 
             return extension.init(this);
-        } catch (NoClassDefFoundError | ReflectiveOperationException ignored) {
+        } catch (NoClassDefFoundError | ReflectiveOperationException exception) {
+            ErrorReporter.report("The optional " + pluginName + " extension could not be initialized.", exception);
             return null;
         }
     }
@@ -288,7 +307,9 @@ public final class RoulettePlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         shuttingDown = true;
-        if (updateChecker != null) updateChecker.stop();
+        runSafely("Update checker could not be stopped cleanly.", () -> {
+            if (updateChecker != null) updateChecker.stop();
+        });
 
         // Fail closed: no custom inventory may survive a reload or shutdown.
         for (org.bukkit.entity.Player player : getServer().getOnlinePlayers()) {
@@ -298,15 +319,28 @@ public final class RoulettePlugin extends JavaPlugin {
             }
         }
 
-        if (gameManager != null) {
-            gameManager.getGames().forEach(Game::remove);
-        }
-
-        if (dataManager != null) dataManager.close();
+        runSafely("Roulette games could not be removed cleanly.", () -> {
+            if (gameManager != null) gameManager.getGames().forEach(Game::remove);
+        });
+        runSafely("Roulette database could not be closed cleanly.", () -> {
+            if (dataManager != null) dataManager.close();
+        });
         interactionGuard.clear();
+        guiSessionRegistry.clear();
         getServer().getScheduler().cancelTasks(this);
         pool.shutdownNow();
-        PacketEvents.getAPI().terminate();
+        runSafely("PacketEvents could not be terminated cleanly.", () -> PacketEvents.getAPI().terminate());
+        if (errorReporter != null) errorReporter.close();
+    }
+
+    public boolean runSafely(@NotNull String context, @NotNull Runnable runnable) {
+        try {
+            runnable.run();
+            return true;
+        } catch (Exception | LinkageError failure) {
+            ErrorReporter.report(context, failure);
+            return false;
+        }
     }
 
     public double getExpectedMoney(@NotNull Bet bet) {

@@ -68,6 +68,13 @@ update-checker:
   interval-hours: 6
   timeout-seconds: 8
 
+# Detailed Roulette warnings and exceptions are written to plugins/Roulette/error.log.
+# When the active file reaches the limit it is rotated to error.1.log, error.2.log, etc.
+error-logging:
+  max-size-mb: 5
+  retained-files: 3
+  capture-warnings: true
+
 # If true, the experimental features will be enabled.
 # These features are still under development and may be incomplete or need to be optimized.
 #

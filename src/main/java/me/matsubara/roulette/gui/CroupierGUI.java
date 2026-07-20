@@ -96,7 +96,7 @@ public class CroupierGUI extends RouletteGUI {
             }
         }
 
-        player.openInventory(inventory);
+        openInventory(player, inventory);
     }
 
     public void setCroupierActionItem() {
@@ -179,6 +179,7 @@ public class CroupierGUI extends RouletteGUI {
 
         ClickType click = event.getClick();
         boolean left = click.isLeftClick(), right = click.isRightClick();
+        if (click == ClickType.MIDDLE && !isCustomItem(current, "croupier-action")) return;
 
         if (isCustomItem(current, "croupier-name")) {
             if (left) {

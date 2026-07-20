@@ -3,6 +3,7 @@ package me.matsubara.roulette.manager.data;
 import com.google.common.base.Predicates;
 import lombok.Getter;
 import me.matsubara.roulette.RoulettePlugin;
+import me.matsubara.roulette.logging.ErrorReporter;
 import me.matsubara.roulette.file.Config;
 import me.matsubara.roulette.game.GameType;
 import me.matsubara.roulette.game.data.Bet;
@@ -34,6 +35,8 @@ public class DataManager {
             runnable -> {
                 Thread thread = new Thread(runnable, "roulette-database");
                 thread.setDaemon(true);
+                thread.setUncaughtExceptionHandler((failedThread, failure) -> ErrorReporter.report(
+                        "Uncaught database failure on " + failedThread.getName() + '.', failure));
                 return thread;
             },
             new ThreadPoolExecutor.AbortPolicy());
@@ -93,7 +96,7 @@ public class DataManager {
                     "FOREIGN KEY(roulette_session_uuid) REFERENCES roulette_sessions(roulette_session_uuid) ON DELETE CASCADE" +
                     ");");
         } catch (SQLException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("Database tables could not be created.", exception);
         }
     }
 
@@ -226,7 +229,7 @@ public class DataManager {
             statement.setBytes(1, PluginUtils.toBytes(session.sessionUUID()));
             statement.executeUpdate();
         } catch (SQLException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("A roulette session could not be deleted.", exception);
         }
     }
 
@@ -239,7 +242,7 @@ public class DataManager {
             statement.setString(3, result.slot().name());
             statement.executeUpdate();
         } catch (SQLException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("A roulette player result could not be deleted.", exception);
         }
     }
 
@@ -265,7 +268,7 @@ public class DataManager {
                 sessions.add(session);
             }
         } catch (SQLException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("Roulette sessions could not be loaded.", exception);
         }
 
         sort();
@@ -295,7 +298,7 @@ public class DataManager {
                         PluginUtils.getOrNull(Slot.class, set.getString("player_slot"))));
             }
         } catch (SQLException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("Roulette player results could not be loaded.", exception);
         }
 
         return results;
@@ -316,7 +319,7 @@ public class DataManager {
             statement.setBytes(3, PluginUtils.toBytes(map.sessionUUID()));
             statement.executeUpdate();
         } catch (SQLException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("A roulette map id could not be saved.", exception);
         }
     }
 
@@ -327,7 +330,7 @@ public class DataManager {
             statement.setBytes(2, PluginUtils.toBytes(map.sessionUUID()));
             statement.executeUpdate();
         } catch (SQLException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("A roulette map id could not be deleted.", exception);
         }
     }
 
@@ -342,7 +345,7 @@ public class DataManager {
                         PluginUtils.toUUID(set.getBytes("roulette_session_uuid"))));
             }
         } catch (SQLException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("Roulette map ids could not be loaded.", exception);
         }
     }
 

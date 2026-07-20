@@ -1,5 +1,7 @@
 package me.matsubara.roulette.util.config;
 
+import me.matsubara.roulette.logging.ErrorReporter;
+
 import org.apache.commons.io.FileUtils;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -152,7 +154,7 @@ public class ConfigFileUtils {
             }
 
             if (error == null) {
-                exception.printStackTrace();
+                ErrorReporter.report("A configuration file could not be regenerated.", exception);
                 return null;
             }
 
@@ -173,7 +175,7 @@ public class ConfigFileUtils {
 
             Files.write(path, lines, StandardCharsets.UTF_8);
         } catch (IOException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("A configuration file could not be written.", exception);
         }
     }
 }

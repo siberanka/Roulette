@@ -163,7 +163,9 @@ public final class InputManager implements Listener {
                 plugin.getGameManager().save(game);
             });
         } catch (IOException | RuntimeException exception) {
-            plugin.getLogger().warning("MineSkin request failed safely: " + exception.getMessage());
+            plugin.getLogger().log(java.util.logging.Level.WARNING,
+                    "MineSkin request failed safely.",
+                    exception);
             plugin.getServer().getScheduler().runTask(plugin, () -> {
                 if (player.isOnline()) plugin.getMessages().send(player, Messages.Message.REQUEST_INVALID);
             });

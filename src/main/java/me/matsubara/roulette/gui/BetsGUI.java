@@ -61,7 +61,7 @@ public final class BetsGUI extends RouletteGUI {
         this.inventory = plugin.getServer().createInventory(this, 36);
         this.currentPage = currentPage;
 
-        player.openInventory(inventory);
+        openInventory(player, inventory);
         updateInventory();
     }
 
@@ -73,7 +73,8 @@ public final class BetsGUI extends RouletteGUI {
         List<Bet> bets = game.getBets(player);
 
         // Page formula.
-        pages = (int) (Math.ceil((double) bets.size() / SLOTS.length));
+        pages = Math.max(1, (int) Math.ceil((double) bets.size() / SLOTS.length));
+        currentPage = Math.max(0, Math.min(currentPage, pages - 1));
 
         ItemStack background = new ItemBuilder(Material.GRAY_STAINED_GLASS_PANE)
                 .setDisplayName("&7")
@@ -228,10 +229,9 @@ public final class BetsGUI extends RouletteGUI {
         if (meta == null) return;
 
         Integer betIndex = meta.getPersistentDataContainer().get(plugin.getBetIndexKey(), PersistentDataType.INTEGER);
-        if (betIndex == null) return;
+        if (betIndex == null || betIndex < 0 || betIndex >= bets.size()) return;
 
         Bet bet = bets.get(betIndex);
-        if (bet == null) return;
 
         if (left) {
             // We don't want players to interact with prison bets.

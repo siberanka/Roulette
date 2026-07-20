@@ -36,7 +36,7 @@ public final class GameGUI extends RouletteGUI {
     private final Inventory inventory;
 
     // Task id used for showing the chips enabled in this game.
-    private int taskId;
+    private int taskId = -1;
 
     public GameGUI(@NotNull Game game, @NotNull Player player) {
         super(game.getPlugin(), "game-menu");
@@ -50,7 +50,7 @@ public final class GameGUI extends RouletteGUI {
         fillInventory();
 
         // Open inventory.
-        player.openInventory(inventory);
+        openInventory(player, inventory);
     }
 
     private void fillInventory() {
@@ -98,9 +98,16 @@ public final class GameGUI extends RouletteGUI {
 
         setBetAllItem();
 
-        taskId = new GameChipRunnable(inventory, game)
-                .runTaskTimer(plugin, 0L, 20L)
-                .getTaskId();
+        List<Chip> chips = plugin.getChipManager().getChipsByGame(game);
+        if (chips.isEmpty()) {
+            inventory.setItem(21, new ItemBuilder(Material.BARRIER)
+                    .setDisplayName("&cNo chips configured")
+                    .build());
+        } else {
+            taskId = new GameChipRunnable(inventory, chips)
+                    .runTaskTimer(plugin, 0L, 20L)
+                    .getTaskId();
+        }
 
         inventory.setItem(22, getItem("table-settings").build());
     }
@@ -299,13 +306,24 @@ public final class GameGUI extends RouletteGUI {
 
         private int index;
 
-        private GameChipRunnable(Inventory inventory, @NotNull Game game) {
+        private GameChipRunnable(Inventory inventory, @NotNull List<Chip> chips) {
             this.inventory = inventory;
-            this.chips = game.getPlugin().getChipManager().getChipsByGame(game);
+            this.chips = List.copyOf(chips);
         }
 
         @Override
         public void run() {
+            if (!GameGUI.this.isActive()) {
+                cancel();
+                return;
+            }
+            if (chips.isEmpty()) {
+                inventory.setItem(21, new ItemBuilder(Material.BARRIER)
+                        .setDisplayName("&cNo chips configured")
+                        .build());
+                cancel();
+                return;
+            }
             inventory.setItem(21, getItem("game-chip")
                     .setHead(chips.get(index).url(), true)
                     .build());

@@ -641,8 +641,16 @@ public final class Game {
     }
 
     public void removeCompletely(Player player) {
-        // Remove the player from the game, completely (will restart the game).
-        remove(player, null, false);
+        UUID playerId = player.getUniqueId();
+        if (!plugin.getInteractionGuard().tryLock(
+                playerId, me.matsubara.roulette.security.InteractionGuard.Operation.LEAVE_GAME)) return;
+        try {
+            // Remove the player from the game exactly once (may restart the game).
+            if (isPlaying(player)) remove(player, null, false);
+        } finally {
+            plugin.getInteractionGuard().unlock(
+                    playerId, me.matsubara.roulette.security.InteractionGuard.Operation.LEAVE_GAME);
+        }
     }
 
     public void removePartially(Player player) {
@@ -791,15 +799,29 @@ public final class Game {
         if (!isSittingOn(player)) return;
 
         int sittingOn = getSittingOn(player);
+        ArmorStand previousChair = getChair(sittingOn);
 
         // Add to transfer BEFORE dismounting.
-        if (!isAdd) transfers.add(player.getUniqueId());
+        UUID playerId = player.getUniqueId();
+        if (!isAdd) transfers.add(playerId);
 
         // Now we want to dismount the player.
-        player.leaveVehicle();
+        if (!player.leaveVehicle()) {
+            transfers.remove(playerId);
+            return;
+        }
+        // EntityDismountEvent is synchronous, but remove defensively so a cancelled or
+        // non-standard vehicle implementation cannot leave a stale bypass token behind.
+        transfers.remove(playerId);
 
         // Find an available chair to the right or left from the current chair.
         ArmorStand chair = getAvailableChair(player, sittingOn, right);
+        if (chair == null || !chair.isValid()) {
+            if (previousChair != null && previousChair.isValid() && previousChair.getPassengers().isEmpty()) {
+                fixChairCameraAndSit(player, previousChair);
+            }
+            return;
+        }
 
         // Finally, sit player.
         fixChairCameraAndSit(player, chair);
@@ -1682,6 +1704,8 @@ public final class Game {
     public void closeOpenMenu(@NotNull Player player) {
         InventoryHolder holder = player.getOpenInventory().getTopInventory().getHolder();
         if (holder instanceof RouletteGUI gui && equals(gui.getGame())) {
+            gui.invalidate();
+            plugin.getGuiSessionRegistry().close(player, gui);
             player.closeInventory();
         }
     }

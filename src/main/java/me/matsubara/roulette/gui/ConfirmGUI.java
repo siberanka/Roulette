@@ -49,7 +49,7 @@ public final class ConfirmGUI extends RouletteGUI {
         }
 
         // Open inventory.
-        player.openInventory(inventory);
+        openInventory(player, inventory);
     }
 
     @Getter
@@ -83,6 +83,7 @@ public final class ConfirmGUI extends RouletteGUI {
 
         ItemStack current = event.getCurrentItem();
         if (current == null) return;
+        if (!event.getClick().isLeftClick() && !event.getClick().isRightClick()) return;
 
         // Clicked on the item of the middle.
         String iconPath = type.getIconPath();

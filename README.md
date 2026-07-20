@@ -8,6 +8,10 @@ A production-hardened implementation of the classic casino game for Minecraft se
 
 Minecraft sunucuları için production odaklı, güvenliği güçlendirilmiş klasik rulet eklentisi. Kaynak paketi gerektirmeden rulet masalarını gösterir; Vault veya PlayerPoints ekonomi altyapısını destekler.
 
+The 3.3.1 reliability release hardens table exit and menu sessions, restores the croupier editor, fixes table placement and adds a bounded rotating `error.log` for production diagnostics.
+
+3.3.1 kararlılık sürümü; masadan ayrılma ve menü oturumlarını sağlamlaştırır, kurpiyer editörünü düzeltir, masa yüksekliğini doğru konumlandırır ve production teşhisi için boyutu sınırlı dönen `error.log` ekler.
+
 ## Compatibility / Uyumluluk
 
 - Minecraft Java Edition 1.21.x and 26.x

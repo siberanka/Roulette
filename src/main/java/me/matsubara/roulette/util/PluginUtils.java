@@ -1,5 +1,7 @@
 package me.matsubara.roulette.util;
 
+import me.matsubara.roulette.logging.ErrorReporter;
+
 import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
@@ -169,7 +171,7 @@ public final class PluginUtils {
                 SET_OWNER_PROFILE.invoke(meta, profile);
             }
         } catch (Throwable throwable) {
-            throwable.printStackTrace();
+            ErrorReporter.report("A player-head profile could not be applied.", throwable);
         }
     }
 

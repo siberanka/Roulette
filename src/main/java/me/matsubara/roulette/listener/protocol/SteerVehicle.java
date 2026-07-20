@@ -17,6 +17,7 @@ import me.matsubara.roulette.game.data.PlayerInput;
 import me.matsubara.roulette.gui.BetsGUI;
 import me.matsubara.roulette.gui.ConfirmGUI;
 import me.matsubara.roulette.manager.GameManager;
+import me.matsubara.roulette.security.RisingEdgeGate;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -31,6 +32,8 @@ public final class SteerVehicle extends SimplePacketListenerAbstract {
     private final RoulettePlugin plugin;
     private final Map<UUID, Long> cooldown = new ConcurrentHashMap<>();
     private final @Getter Map<UUID, PlayerInput> input = new ConcurrentHashMap<>();
+    private final RisingEdgeGate dismountGate = new RisingEdgeGate();
+    private final RisingEdgeGate jumpGate = new RisingEdgeGate();
 
     public SteerVehicle(RoulettePlugin plugin) {
         super(PacketListenerPriority.HIGHEST);
@@ -44,6 +47,8 @@ public final class SteerVehicle extends SimplePacketListenerAbstract {
     public void removeInput(@NotNull Player player) {
         input.remove(player.getUniqueId());
         cooldown.remove(player.getUniqueId());
+        dismountGate.clear(player.getUniqueId());
+        jumpGate.clear(player.getUniqueId());
     }
 
     @Override
@@ -94,22 +99,36 @@ public final class SteerVehicle extends SimplePacketListenerAbstract {
     }
 
     public void handle(Player player, @Nullable Game game, @NotNull PlayerInput input) {
+        UUID playerId = player.getUniqueId();
+        boolean firstDismountTick = dismountGate.trigger(playerId, input.dismount());
+        boolean firstJumpTick = jumpGate.trigger(playerId, input.jump());
+
         // Nothing changed?
         if (input.forward() == 0.0f
                 && input.sideways() == 0.0f
-                && !input.jump()
-                && !input.dismount()) return;
+                && !firstJumpTick
+                && !firstDismountTick) return;
 
         Game temp = game != null ? game : plugin.getGameManager().getGameByPlayer(player);
-        if (temp == null) return;
+        if (temp == null || !temp.isPlaying(player)) return;
 
         float forward = input.forward(), sideways = input.sideways();
-        boolean jump = input.jump(), dismount = input.dismount();
+        boolean dismount = input.dismount();
 
         // Handle shift.
         if (dismount) {
-            // Open leave confirms gui to the player sync.
-            runTask(() -> new ConfirmGUI(temp, player, ConfirmGUI.ConfirmType.LEAVE));
+            // PLAYER_INPUT stays true every tick while Shift is held on 1.21.2+.
+            // Opening only on the rising edge keeps the confirmation menu stable.
+            if (firstDismountTick) {
+                runTask(() -> {
+                    if (!player.isOnline() || !temp.isPlaying(player) || !temp.isSittingOn(player)) return;
+                    if (player.getOpenInventory().getTopInventory().getHolder() instanceof ConfirmGUI confirm
+                            && confirm.getType().isLeave()
+                            && confirm.getGame() == temp
+                            && confirm.isActive()) return;
+                    new ConfirmGUI(temp, player, ConfirmGUI.ConfirmType.LEAVE);
+                });
+            }
             return;
         }
 
@@ -138,7 +157,7 @@ public final class SteerVehicle extends SimplePacketListenerAbstract {
         }
 
         // Handle jump.
-        if (jump
+        if (firstJumpTick
                 && state.isSelecting()
                 && !temp.isDone(player)
                 && !bets.isEmpty()
@@ -155,7 +174,8 @@ public final class SteerVehicle extends SimplePacketListenerAbstract {
 
     private void runTask(Runnable runnable) {
         if (plugin.isShuttingDown()) return;
-        plugin.getServer().getScheduler().runTask(plugin, runnable);
+        plugin.getServer().getScheduler().runTask(plugin,
+                () -> plugin.runSafely("A vehicle-input action failed safely.", runnable));
     }
 
     private boolean canMoveChip(Player player, @NotNull Game game, Bet bet) {

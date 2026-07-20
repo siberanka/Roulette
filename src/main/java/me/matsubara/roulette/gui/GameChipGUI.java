@@ -58,7 +58,7 @@ public final class GameChipGUI extends RouletteGUI {
         enabled = getItem("enabled").build();
         disabled = getItem("disabled").build();
 
-        player.openInventory(inventory);
+        openInventory(player, inventory);
         updateInventory();
     }
 
@@ -71,7 +71,8 @@ public final class GameChipGUI extends RouletteGUI {
         List<Chip> chips = chipManager.getChips();
 
         // Page formula.
-        pages = (int) (Math.ceil((double) chips.size() / SLOTS.length));
+        pages = Math.max(1, (int) Math.ceil((double) chips.size() / SLOTS.length));
+        currentPage = Math.max(0, Math.min(currentPage, pages - 1));
 
         ItemStack background = new ItemBuilder(Material.GRAY_STAINED_GLASS_PANE)
                 .setDisplayName("&7")

@@ -7,6 +7,7 @@ import fr.skytasul.glowingentities.VirtualEntityGlowBridge;
 import lombok.Getter;
 import lombok.Setter;
 import me.matsubara.roulette.RoulettePlugin;
+import me.matsubara.roulette.logging.ErrorReporter;
 import me.matsubara.roulette.file.Config;
 import me.matsubara.roulette.game.Game;
 import me.matsubara.roulette.hologram.Hologram;
@@ -252,7 +253,7 @@ public final class Bet {
             stand.sendMetadata(player);
             settings.setGlow(false);
         } catch (ReflectiveOperationException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("Bet glow metadata could not be disabled.", exception);
         }
     }
 
@@ -265,7 +266,7 @@ public final class Bet {
             stand.getSettings().setGlow(false);
             stand.sendMetadata(player);
         } catch (ReflectiveOperationException exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("Bet glow metadata could not be sent.", exception);
         }
     }
 

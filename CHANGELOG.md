@@ -2,6 +2,22 @@
 
 All notable changes to the SiberAnka fork are documented here.
 
+## 3.3.1 — 2026-07-21
+
+### Reliability and security
+
+- Fixed held sneak/jump input reopening menus every tick on Minecraft 1.21.2+; leaving a table is now processed once per key press.
+- Added one authoritative GUI session per player, server-side slot sealing, leaked-menu-item cleanup and fail-closed handling for drag, collect, hotbar, offhand and unsupported clicks.
+- Replaced stale menu revival with fresh sessions and guarded leave operations against duplicate execution.
+- Added bounded rotating `plugins/Roulette/error.log` diagnostics with contextual stack traces for plugin warnings, caught failures, scheduler errors and worker-thread failures.
+- Fixed empty chip collections and stale chair-transfer state from breaking normal game/menu behavior.
+
+### Compatibility and administration
+
+- Fixed the Minecraft 26.2 entity-type mapping through the supported CraftBukkit conversion path.
+- Fixed `/roulette create` vertical placement by anchoring the table at the administrator's feet.
+- Restored croupier/editor opening for both entity interaction packet variants and declared `roulette.edit` permissions under `roulette.admin`.
+
 ## 3.3.0 — 2026-07-20
 
 ### Compatibility

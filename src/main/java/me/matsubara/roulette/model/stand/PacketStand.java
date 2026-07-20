@@ -9,6 +9,7 @@ import fr.skytasul.glowingentities.VirtualEntityGlowBridge;
 import lombok.Getter;
 import lombok.Setter;
 import me.matsubara.roulette.RoulettePlugin;
+import me.matsubara.roulette.logging.ErrorReporter;
 import me.matsubara.roulette.model.stand.data.ItemSlot;
 import me.matsubara.roulette.model.stand.data.Pose;
 import me.matsubara.roulette.util.Reflection;
@@ -26,9 +27,12 @@ import org.joml.Vector3f;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Getter
 public final class PacketStand {
+
+    private static final AtomicBoolean TYPE_RESOLUTION_FAILURE_REPORTED = new AtomicBoolean();
 
     private final RoulettePlugin plugin;
     private final int id;
@@ -93,6 +97,7 @@ public final class PacketStand {
     private static final Class<?> POSITION_MOVE_ROTATION;
     private static final Class<?> ENTITY_PLAYER;
     private static final Class<?> CRAFT_PLAYER;
+    private static final Class<?> CRAFT_ENTITY_TYPE;
     private static final Class<?> SERVER_PLAYER_CONNECTION;
     private static final Class<?> GAME_PACKET_LISTENER;
     private static final Class<?> PACKET;
@@ -114,6 +119,7 @@ public final class PacketStand {
     private static final MethodHandle getTypeId;
     private static final MethodHandle serialize;
     private static final MethodHandle byString;
+    private static final MethodHandle bukkitToMinecraft;
     private static final MethodHandle codec;
     private static final MethodHandle encode;
     private static final MethodHandle getHandle;
@@ -197,6 +203,7 @@ public final class PacketStand {
         POSITION_MOVE_ROTATION = supports(21, 2) ? Reflection.getNMSClass("world.entity", "PositionMoveRotation", "PositionMoveRotation") : null;
         ENTITY_PLAYER = Reflection.getNMSClass("server.level", "ServerPlayer", "EntityPlayer");
         CRAFT_PLAYER = Reflection.getCraftClass("entity", "CraftPlayer");
+        CRAFT_ENTITY_TYPE = Reflection.getCraftClass("entity", "CraftEntityType");
         SERVER_PLAYER_CONNECTION = Reflection.getNMSClass("server.network", "ServerPlayerConnection", "PlayerConnection");
         GAME_PACKET_LISTENER = Reflection.getNMSClass("server.network", "ServerGamePacketListenerImpl", "PlayerConnection");
         PACKET = Reflection.getNMSClass("network.protocol", "Packet");
@@ -224,7 +231,19 @@ public final class PacketStand {
         getIndex = Reflection.getMethod(DATA_WATCHER_OBJECT, "a", MethodType.methodType(int.class), "id");
         getTypeId = Reflection.getMethod(DATA_WATCHER_REGISTRY, "b", MethodType.methodType(int.class, DATA_WATCHER_SERIALIZER), true, true, "getSerializedId");
         serialize = supports(20, 6) ? null : Reflection.getMethod(DATA_WATCHER_SERIALIZER, "a", PACKET_DATA_SERIALIZER, Object.class);
-        byString = Reflection.getMethod(ENTITY_TYPES, "a", MethodType.methodType(Optional.class, String.class), true, true, "byString");
+        bukkitToMinecraft = CRAFT_ENTITY_TYPE == null ? null : Reflection.getMethod(
+                CRAFT_ENTITY_TYPE,
+                "bukkitToMinecraft",
+                MethodType.methodType(ENTITY_TYPES, EntityType.class),
+                true,
+                false);
+        byString = bukkitToMinecraft != null ? null : Reflection.getMethod(
+                ENTITY_TYPES,
+                "a",
+                MethodType.methodType(Optional.class, String.class),
+                true,
+                false,
+                "byString");
         codec = supports(20, 6) ? Reflection.getMethod(DATA_WATCHER_SERIALIZER, "codec") : null;
         encode = STREAM_ENCODER != null ? Reflection.getMethod(STREAM_ENCODER, "encode", Object.class, Object.class) : null;
         getHandle = Reflection.getMethod(CRAFT_PLAYER, "getHandle");
@@ -242,7 +261,7 @@ public final class PacketStand {
                 }
             }
         } catch (Throwable exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("The legacy protocol version could not be resolved.", exception);
         }
 
         // Initialize constructors.
@@ -652,10 +671,14 @@ public final class PacketStand {
 
     private static @Nullable Object getType(EntityType type) {
         try {
+            if (bukkitToMinecraft != null) return bukkitToMinecraft.invoke(type);
+            if (byString == null) return null;
             @SuppressWarnings("deprecation") Optional<?> optional = (Optional<?>) byString.invoke(type.getName());
             return optional.orElse(null);
         } catch (Throwable throwable) {
-            throwable.printStackTrace();
+            if (TYPE_RESOLUTION_FAILURE_REPORTED.compareAndSet(false, true)) {
+                ErrorReporter.report("An entity type could not be resolved; further identical failures are suppressed.", throwable);
+            }
             return null;
         }
     }

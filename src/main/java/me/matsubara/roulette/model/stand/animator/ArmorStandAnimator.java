@@ -1,5 +1,7 @@
 package me.matsubara.roulette.model.stand.animator;
 
+import me.matsubara.roulette.logging.ErrorReporter;
+
 import lombok.Getter;
 import lombok.Setter;
 import me.matsubara.roulette.RoulettePlugin;
@@ -98,7 +100,7 @@ public final class ArmorStandAnimator {
 
             if (currentFrame != null) this.frames[currentFrame.getId()] = currentFrame;
         } catch (Exception exception) {
-            exception.printStackTrace();
+            ErrorReporter.report("An armor-stand animation could not be loaded.", exception);
         }
 
         CACHE.put(path, new AnimatorCache(ArrayUtils.clone(this.frames), length, interpolate));
