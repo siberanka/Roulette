@@ -1,7 +1,7 @@
 package me.matsubara.roulette.util.config;
 
-import com.tchristofferson.configupdater.ConfigUpdater;
 import org.apache.commons.io.FileUtils;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -12,12 +12,15 @@ import org.yaml.snakeyaml.error.MarkedYAMLException;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
+import java.util.logging.Level;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -44,17 +47,46 @@ public class ConfigFileUtils {
             handleConfigChanges(plugin, file, config, change.predicate(), change.consumer(), change.newVersion());
         }
 
-        try {
-            ConfigUpdater.update(
-                    plugin,
-                    fileName,
-                    file,
-                    ignoreSection.apply(config));
-        } catch (IOException exception) {
-            exception.printStackTrace();
-        }
+        mergeMissingDefaults(plugin, fileName, file, config, ignoreSection.apply(config));
 
         reloadAfterUpdating.accept(file);
+    }
+
+    private static void mergeMissingDefaults(@NotNull JavaPlugin plugin,
+                                             @NotNull String resourceName,
+                                             @NotNull File destination,
+                                             @NotNull FileConfiguration current,
+                                             @Nullable List<String> ignoredSections) {
+        try (InputStream resource = plugin.getResource(resourceName)) {
+            if (resource == null) {
+                plugin.getLogger().severe("Missing bundled configuration resource: " + resourceName);
+                return;
+            }
+
+            FileConfiguration defaults = YamlConfiguration.loadConfiguration(
+                    new InputStreamReader(resource, StandardCharsets.UTF_8));
+            List<String> ignored = ignoredSections == null ? List.of() : ignoredSections;
+            boolean changed = false;
+
+            for (String key : defaults.getKeys(true)) {
+                if (isIgnored(key, ignored) || current.contains(key)) continue;
+                Object value = defaults.get(key);
+                if (value instanceof ConfigurationSection) continue;
+                current.set(key, value);
+                changed = true;
+            }
+
+            if (changed) current.save(destination);
+        } catch (IOException exception) {
+            plugin.getLogger().log(Level.SEVERE, "Could not merge defaults into " + destination.getName(), exception);
+        }
+    }
+
+    private static boolean isIgnored(@NotNull String key, @NotNull List<String> ignoredSections) {
+        for (String ignored : ignoredSections) {
+            if (key.equals(ignored) || key.startsWith(ignored + '.')) return true;
+        }
+        return false;
     }
 
     private static void handleConfigChanges(JavaPlugin plugin,
@@ -74,7 +106,7 @@ public class ConfigFileUtils {
         try {
             config.save(file);
         } catch (IOException exception) {
-            exception.printStackTrace();
+            plugin.getLogger().log(Level.SEVERE, "Could not save " + file.getName(), exception);
         }
     }
 

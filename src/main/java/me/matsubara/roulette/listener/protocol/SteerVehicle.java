@@ -21,7 +21,6 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -30,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class SteerVehicle extends SimplePacketListenerAbstract {
 
     private final RoulettePlugin plugin;
-    private final Map<UUID, Long> cooldown = new HashMap<>();
+    private final Map<UUID, Long> cooldown = new ConcurrentHashMap<>();
     private final @Getter Map<UUID, PlayerInput> input = new ConcurrentHashMap<>();
 
     public SteerVehicle(RoulettePlugin plugin) {
@@ -44,10 +43,12 @@ public final class SteerVehicle extends SimplePacketListenerAbstract {
 
     public void removeInput(@NotNull Player player) {
         input.remove(player.getUniqueId());
+        cooldown.remove(player.getUniqueId());
     }
 
     @Override
     public void onPacketPlayReceive(@NotNull PacketPlayReceiveEvent event) {
+        if (plugin.isShuttingDown()) return;
         PacketType.Play.Client type = event.getPacketType();
 
         if (type != PacketType.Play.Client.STEER_VEHICLE
@@ -59,16 +60,21 @@ public final class SteerVehicle extends SimplePacketListenerAbstract {
         this.input.put(player.getUniqueId(), input);
 
         if (GameManager.MODERN_APPROACH) return;
-
-        handle(player, null, input);
+        if (!plugin.getInteractionGuard().tryAcquire(
+                player.getUniqueId(),
+                me.matsubara.roulette.security.InteractionGuard.Channel.VEHICLE_PACKET,
+                java.time.Duration.ofMillis(50L))) return;
+        runTask(() -> {
+            if (player.isOnline()) handle(player, null, input);
+        });
     }
 
     private @NotNull PlayerInput createInput(@NotNull PacketPlayReceiveEvent event, PacketType.Play.Client type) {
         if (type == PacketType.Play.Client.STEER_VEHICLE) {
             WrapperPlayClientSteerVehicle wrapper = new WrapperPlayClientSteerVehicle(event);
             return new PlayerInput(
-                    wrapper.getSideways(),
-                    wrapper.getForward(),
+                    sanitizeAxis(wrapper.getSideways()),
+                    sanitizeAxis(wrapper.getForward()),
                     wrapper.isJump(),
                     wrapper.isUnmount(),
                     false);
@@ -81,6 +87,10 @@ public final class SteerVehicle extends SimplePacketListenerAbstract {
                 wrapper.isJump(),
                 wrapper.isShift(),
                 wrapper.isSprint());
+    }
+
+    private float sanitizeAxis(float value) {
+        return Float.isFinite(value) ? Math.max(-1.0f, Math.min(1.0f, value)) : 0.0f;
     }
 
     public void handle(Player player, @Nullable Game game, @NotNull PlayerInput input) {
@@ -144,6 +154,7 @@ public final class SteerVehicle extends SimplePacketListenerAbstract {
     }
 
     private void runTask(Runnable runnable) {
+        if (plugin.isShuttingDown()) return;
         plugin.getServer().getScheduler().runTask(plugin, runnable);
     }
 

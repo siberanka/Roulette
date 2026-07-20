@@ -56,7 +56,7 @@ public class ColorUtils {
         for (ChatColor color : GLOW_COLORS) {
             int rgb = color.asBungee().getColor().getRGB();
 
-            Color to = XReflection.supports(19, 4) ?
+            Color to = XReflection.supports(1, 19, 4) ?
                     Color.fromARGB(rgb) :
                     Color.fromRGB(ColorUtils.convertARGBtoRGB(rgb));
 

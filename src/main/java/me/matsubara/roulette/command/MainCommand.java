@@ -28,8 +28,11 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import static me.matsubara.roulette.security.InteractionGuard.Channel.COMMAND;
 
 public final class MainCommand implements CommandExecutor, TabCompleter {
 
@@ -57,6 +60,12 @@ public final class MainCommand implements CommandExecutor, TabCompleter {
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
+        if (plugin.isShuttingDown()) return true;
+        if (sender instanceof Player player
+                && !plugin.getInteractionGuard().tryAcquire(player.getUniqueId(), COMMAND, java.time.Duration.ofMillis(250L))) {
+            return true;
+        }
+
         // If the player doesn't have permission to use roulette commands, send (@no-permission) message.
         if (!hasPermission(sender, "roulette.help")) return true;
 
@@ -99,22 +108,26 @@ public final class MainCommand implements CommandExecutor, TabCompleter {
                     plugin.getLogger().info("Reloading " + plugin.getDescription().getFullName());
 
                     messages.send(sender, Messages.Message.RELOADING);
-                    CompletableFuture.runAsync(plugin::updateConfigs).thenRun(() -> plugin.getServer().getScheduler().runTask(plugin, () -> {
-                        ConfigValue.ALL_VALUES.forEach(ConfigValue::reloadValue);
+                    try {
+                        CompletableFuture.runAsync(plugin::updateConfigs, plugin.getPool())
+                                .whenComplete((ignored, error) -> plugin.getServer().getScheduler().runTask(plugin, () -> {
+                                    if (error != null) {
+                                        plugin.getLogger().severe("Configuration reload failed safely: " + error.getMessage());
+                                        return;
+                                    }
 
-                        plugin.resetEconomyProvider();
-                        plugin.reloadAbbreviations();
-
-                        // Reload chips config.
-                        plugin.getChipManager().reloadConfig();
-
-                        // Reload games.
-                        manager.reloadConfig();
-                        manager.getModels().clear();
-
-                        // Send reload messages.
-                        messages.send(sender, Messages.Message.RELOAD);
-                    }));
+                                    ConfigValue.ALL_VALUES.forEach(ConfigValue::reloadValue);
+                                    plugin.resetEconomyProvider();
+                                    plugin.reloadAbbreviations();
+                                    plugin.getChipManager().reloadConfig();
+                                    manager.reloadConfig();
+                                    manager.getModels().clear();
+                                    plugin.getUpdateChecker().start();
+                                    messages.send(sender, Messages.Message.RELOAD);
+                                }));
+                    } catch (RejectedExecutionException exception) {
+                        plugin.getLogger().warning("Configuration reload rejected because the worker queue is full.");
+                    }
                     return true;
                 }
                 case "map" -> {
@@ -224,9 +237,10 @@ public final class MainCommand implements CommandExecutor, TabCompleter {
         // If the player doesn't have permission to create games, send (@no-permission) message.
         if (!hasPermission(player, "roulette.create")) return true;
 
-        // "." cannot be used in the name as it creates conflicts with YAML.
+        // Game names become YAML paths. A strict allowlist prevents path manipulation,
+        // control characters, oversized keys, and ambiguous Unicode lookalikes.
         String name = args[1];
-        if (name.contains(".")) {
+        if (!name.matches("[A-Za-z0-9_-]{1,32}")) {
             messages.send(player, Messages.Message.INVALID_NAME);
             return true;
         }

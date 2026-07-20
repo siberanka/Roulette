@@ -1,8 +1,11 @@
 name: Roulette
 version: '${project.version}'
 main: me.matsubara.roulette.RoulettePlugin
-api-version: 1.17
-author: Matsubara
+api-version: '1.21'
+authors:
+  - Matsubara
+  - SiberAnka
+website: https://github.com/siberanka/Roulette
 description: '${project.description}'
 depend:
   - packetevents
@@ -20,11 +23,48 @@ softdepend:
   - CMI
   - PlayerPoints
 libraries:
-  - org.xerial:sqlite-jdbc:3.46.1.0
-  - org.apache.commons:commons-lang3:3.13.0
-  - commons-io:commons-io:2.14.0
+  - org.xerial:sqlite-jdbc:3.53.2.0
+  - org.apache.commons:commons-lang3:3.20.0
+  - commons-io:commons-io:2.22.0
 
 commands:
   roulette:
     description: main command.
     usage: /<command>
+
+permissions:
+  roulette.admin:
+    description: Grants all Roulette administration permissions.
+    default: op
+    children:
+      roulette.create: true
+      roulette.delete: true
+      roulette.delete.others: true
+      roulette.force: true
+      roulette.map: true
+      roulette.reload: true
+      roulette.sessions: true
+      roulette.update: true
+  roulette.help:
+    description: Allows use of /roulette and its help page.
+    default: true
+  roulette.create:
+    default: op
+  roulette.delete:
+    default: op
+  roulette.delete.others:
+    default: op
+  roulette.force:
+    default: op
+  roulette.map:
+    default: op
+  roulette.reload:
+    default: op
+  roulette.sessions:
+    default: op
+  roulette.swapchair:
+    description: Bypasses the swap-chair configuration restriction.
+    default: false
+  roulette.update:
+    description: Receives GitHub release update notifications.
+    default: op

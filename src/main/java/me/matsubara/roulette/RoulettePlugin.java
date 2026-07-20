@@ -17,6 +17,7 @@ import me.matsubara.roulette.game.GameType;
 import me.matsubara.roulette.game.data.Bet;
 import me.matsubara.roulette.game.data.Slot;
 import me.matsubara.roulette.game.data.WinData;
+import me.matsubara.roulette.gui.RouletteGUI;
 import me.matsubara.roulette.hook.EssXExtension;
 import me.matsubara.roulette.hook.PAPIExtension;
 import me.matsubara.roulette.hook.RExtension;
@@ -34,6 +35,8 @@ import me.matsubara.roulette.manager.*;
 import me.matsubara.roulette.manager.data.DataManager;
 import me.matsubara.roulette.manager.data.PlayerResult;
 import me.matsubara.roulette.npc.NPCPool;
+import me.matsubara.roulette.security.InteractionGuard;
+import me.matsubara.roulette.update.UpdateChecker;
 import me.matsubara.roulette.util.ItemBuilder;
 import me.matsubara.roulette.util.PluginUtils;
 import me.matsubara.roulette.util.config.ConfigFileUtils;
@@ -62,8 +65,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.*;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
@@ -80,15 +83,20 @@ public final class RoulettePlugin extends JavaPlugin {
     private StandManager standManager;
     private DataManager dataManager;
     private WinnerManager winnerManager;
+    private UpdateChecker updateChecker;
+
+    private final InteractionGuard interactionGuard = new InteractionGuard();
+    private volatile boolean shuttingDown;
 
     private final Map<String, RExtension<?>> extensions = new HashMap<>();
     private final ExecutorService pool = new ThreadPoolExecutor(
-            0,
-            Integer.MAX_VALUE,
-            120L,
+            2,
+            4,
+            30L,
             TimeUnit.SECONDS,
-            new LinkedBlockingQueue<>(),
-            new ThreadFactoryBuilder().setNameFormat("roulette-worker-thread-%d").build());
+            new ArrayBlockingQueue<>(256),
+            new ThreadFactoryBuilder().setNameFormat("roulette-worker-%d").setDaemon(true).build(),
+            new ThreadPoolExecutor.AbortPolicy());
 
     // NPC Pool.
     private NPCPool npcPool;
@@ -139,10 +147,11 @@ public final class RoulettePlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        shuttingDown = false;
         PluginManager pluginManager = getServer().getPluginManager();
 
         // Disable the plugin if the server version is older than 1.17.
-        if (XReflection.MINOR_NUMBER < 17) {
+        if (XReflection.MAJOR_NUMBER == 1 && XReflection.MINOR_NUMBER < 17) {
             getLogger().info("This plugin only works from 1.17 and up, disabling...");
             pluginManager.disablePlugin(this);
             return;
@@ -184,6 +193,8 @@ public final class RoulettePlugin extends JavaPlugin {
         pluginManager.registerEvents(new InventoryClick(this), this);
         pluginManager.registerEvents(new InventoryClose(this), this);
         pluginManager.registerEvents(new PlayerQuit(this), this);
+        updateChecker = new UpdateChecker(this);
+        pluginManager.registerEvents(updateChecker, this);
 
         // Register main command.
         PluginCommand mainCommand = getCommand("roulette");
@@ -229,6 +240,8 @@ public final class RoulettePlugin extends JavaPlugin {
         for (RExtension<?> extension : extensions.values()) {
             extension.onEnable(this);
         }
+
+        updateChecker.start();
     }
 
     public void resetEconomyProvider() {
@@ -274,13 +287,26 @@ public final class RoulettePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        PacketEvents.getAPI().terminate();
+        shuttingDown = true;
+        if (updateChecker != null) updateChecker.stop();
+
+        // Fail closed: no custom inventory may survive a reload or shutdown.
+        for (org.bukkit.entity.Player player : getServer().getOnlinePlayers()) {
+            if (player.getOpenInventory().getTopInventory().getHolder() instanceof RouletteGUI gui) {
+                gui.invalidate();
+                player.closeInventory();
+            }
+        }
 
         if (gameManager != null) {
             gameManager.getGames().forEach(Game::remove);
         }
 
+        if (dataManager != null) dataManager.close();
+        interactionGuard.clear();
+        getServer().getScheduler().cancelTasks(this);
         pool.shutdownNow();
+        PacketEvents.getAPI().terminate();
     }
 
     public double getExpectedMoney(@NotNull Bet bet) {

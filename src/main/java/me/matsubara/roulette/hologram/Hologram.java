@@ -256,7 +256,7 @@ public final class Hologram {
 
                 update(copy);
             }
-        }.runTaskTimerAsynchronously(plugin, 5L, 5L).getTaskId();
+        }.runTaskTimer(plugin, 5L, 5L).getTaskId();
     }
 
     private void cancelTask() {

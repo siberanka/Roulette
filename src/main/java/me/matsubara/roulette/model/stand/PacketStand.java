@@ -5,6 +5,7 @@ import com.google.common.base.Strings;
 import io.github.retrooper.packetevents.util.SpigotReflectionUtil;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import fr.skytasul.glowingentities.VirtualEntityGlowBridge;
 import lombok.Getter;
 import lombok.Setter;
 import me.matsubara.roulette.RoulettePlugin;
@@ -47,7 +48,15 @@ public final class PacketStand {
     private List<Object> equipments;
 
     private static int PROTOCOL = -1;
-    private static final int MINOR_NUMBER = XReflection.MINOR_NUMBER;
+    private static final int VERSION_LINE = XReflection.MAJOR_NUMBER >= 26
+            ? XReflection.MAJOR_NUMBER
+            : XReflection.MINOR_NUMBER;
+
+    private static boolean supports(int versionLine, int pointRelease) {
+        return versionLine >= 26
+                ? XReflection.supports(versionLine, pointRelease, 0)
+                : XReflection.supports(1, versionLine, pointRelease);
+    }
 
     // Classes.
     private static final Class<?> CRAFT_CHAT_MESSAGE;
@@ -151,25 +160,25 @@ public final class PacketStand {
 
     static {
         // Initialize classes.
-        CRAFT_CHAT_MESSAGE = (MINOR_NUMBER > 12) ? Reflection.getCraftClass("util", "CraftChatMessage") : null;
+        CRAFT_CHAT_MESSAGE = (VERSION_LINE > 12) ? Reflection.getCraftClass("util", "CraftChatMessage") : null;
         CRAFT_ITEM_STACK = Reflection.getCraftClass("inventory", "CraftItemStack");
         ENTITY = Reflection.getNMSClass("world.entity", "Entity");
         ENTITY_ARMOR_STAND = Reflection.getNMSClass("world.entity.decoration", "ArmorStand", "EntityArmorStand");
-        boolean display = XReflection.supports(19, 4);
+        boolean display = supports(19, 4);
         ENTITY_DISPLAY = display ? Reflection.getNMSClass("world.entity", "Display") : null;
         ENTITY_TEXT_DISPLAY = display ? Reflection.getNMSClass("world.entity", "Display$TextDisplay") : null;
         PACKET_SPAWN_ENTITY_LIVING = Reflection.getNMSClass("network.protocol.game",
-                MINOR_NUMBER > 18 ? "ClientboundAddEntityPacket" : "ClientboundAddMobPacket",
-                MINOR_NUMBER > 18 ? "PacketPlayOutSpawnEntity" : "PacketPlayOutSpawnEntityLiving"); // SpawnEntityLiving is removed since 1.19.
+                VERSION_LINE > 18 ? "ClientboundAddEntityPacket" : "ClientboundAddMobPacket",
+                VERSION_LINE > 18 ? "PacketPlayOutSpawnEntity" : "PacketPlayOutSpawnEntityLiving"); // SpawnEntityLiving is removed since 1.19.
         PACKET_ENTITY_TELEPORT = Reflection.getNMSClass("network.protocol.game", "ClientboundTeleportEntityPacket", "PacketPlayOutEntityTeleport");
         PACKET_ENTITY_METADATA = Reflection.getNMSClass("network.protocol.game", "ClientboundSetEntityDataPacket", "PacketPlayOutEntityMetadata");
         PACKET_ENTITY_EQUIPMENT = Reflection.getNMSClass("network.protocol.game", "ClientboundSetEquipmentPacket", "PacketPlayOutEntityEquipment");
         ENUM_ITEM_SLOT = Reflection.getNMSClass("world.entity", "EquipmentSlot", "EnumItemSlot");
         ITEM_STACK = Reflection.getNMSClass("world.item", "ItemStack");
         PACKET_ENTITY_DESTROY = Reflection.getNMSClass("network.protocol.game", "ClientboundRemoveEntitiesPacket", "PacketPlayOutEntityDestroy");
-        PAIR = (MINOR_NUMBER > 15) ? Reflection.getUnversionedClass("com.mojang.datafixers.util.Pair") : null;
-        SHARED_CONSTANTS = (MINOR_NUMBER == 17) ? Reflection.getNMSClass(null, "SharedConstants") : null;
-        GAME_VERSION = (MINOR_NUMBER == 17) ? Reflection.getUnversionedClass("com.mojang.bridge.game.GameVersion") : null;
+        PAIR = (VERSION_LINE > 15) ? Reflection.getUnversionedClass("com.mojang.datafixers.util.Pair") : null;
+        SHARED_CONSTANTS = (VERSION_LINE == 17) ? Reflection.getNMSClass(null, "SharedConstants") : null;
+        GAME_VERSION = (VERSION_LINE == 17) ? Reflection.getUnversionedClass("com.mojang.bridge.game.GameVersion") : null;
         VECTOR3F = Reflection.getNMSClass("core", "Rotations", "Vector3f");
         I_CHAT_BASE_COMPONENT = Reflection.getNMSClass("network.chat", "Component", "IChatBaseComponent");
         PACKET_DATA_SERIALIZER = Reflection.getNMSClass("network", "FriendlyByteBuf", "PacketDataSerializer");
@@ -179,13 +188,13 @@ public final class PacketStand {
         DATA_WATCHER_REGISTRY = Reflection.getNMSClass("network.syncher", "EntityDataSerializers", "DataWatcherRegistry");
         ENTITY_TYPES = Reflection.getNMSClass("world.entity", "EntityType", "EntityTypes");
         VEC_3D = Reflection.getNMSClass("world.phys", "Vec3", "Vec3D");
-        STREAM_ENCODER = XReflection.supports(20, 6) ? Reflection.getNMSClass("network.codec", "StreamEncoder") : null;
-        REGISTRY_FRIENDLY_BYTE_BUF = XReflection.supports(20, 6) ? Reflection.getNMSClass("network", "RegistryFriendlyByteBuf") : null;
-        REGISTRY_ACCESS = XReflection.supports(20, 6) ? Reflection.getNMSClass("core", "RegistryAccess", "IRegistryCustom") : null;
-        IMMUTABLE_REGISTRY_ACCESS = XReflection.supports(20, 6) ? Reflection.getNMSClass("core", "RegistryAccess$ImmutableRegistryAccess", "IRegistryCustom$c") : null;
-        BUILT_IN_REGISTRIES = XReflection.supports(20, 6) ? Reflection.getNMSClass("core.registries", "BuiltInRegistries") : null;
-        DEFAULTED_REGISTRY = XReflection.supports(19, 3) ? Reflection.getNMSClass("core", "DefaultedRegistry", "RegistryBlocks") : null;
-        POSITION_MOVE_ROTATION = XReflection.supports(21, 2) ? Reflection.getNMSClass("world.entity", "PositionMoveRotation", "PositionMoveRotation") : null;
+        STREAM_ENCODER = supports(20, 6) ? Reflection.getNMSClass("network.codec", "StreamEncoder") : null;
+        REGISTRY_FRIENDLY_BYTE_BUF = supports(20, 6) ? Reflection.getNMSClass("network", "RegistryFriendlyByteBuf") : null;
+        REGISTRY_ACCESS = supports(20, 6) ? Reflection.getNMSClass("core", "RegistryAccess", "IRegistryCustom") : null;
+        IMMUTABLE_REGISTRY_ACCESS = supports(20, 6) ? Reflection.getNMSClass("core", "RegistryAccess$ImmutableRegistryAccess", "IRegistryCustom$c") : null;
+        BUILT_IN_REGISTRIES = supports(20, 6) ? Reflection.getNMSClass("core.registries", "BuiltInRegistries") : null;
+        DEFAULTED_REGISTRY = supports(19, 3) ? Reflection.getNMSClass("core", "DefaultedRegistry", "RegistryBlocks") : null;
+        POSITION_MOVE_ROTATION = supports(21, 2) ? Reflection.getNMSClass("world.entity", "PositionMoveRotation", "PositionMoveRotation") : null;
         ENTITY_PLAYER = Reflection.getNMSClass("server.level", "ServerPlayer", "EntityPlayer");
         CRAFT_PLAYER = Reflection.getCraftClass("entity", "CraftPlayer");
         SERVER_PLAYER_CONNECTION = Reflection.getNMSClass("server.network", "ServerPlayerConnection", "PlayerConnection");
@@ -197,9 +206,9 @@ public final class PacketStand {
         of = (PAIR == null) ? null : Reflection.getMethod(PAIR, "of", MethodType.methodType(PAIR, Object.class, Object.class), true, true);
         fromStringOrNull = (CRAFT_CHAT_MESSAGE == null) ? null : Reflection.getMethod(CRAFT_CHAT_MESSAGE, "fromStringOrNull", MethodType.methodType(I_CHAT_BASE_COMPONENT, String.class), true, true);
 
-        if (XReflection.supports(20, 6)) {
+        if (supports(20, 6)) {
             writeInt = Reflection.getMethod(PACKET_DATA_SERIALIZER, "c", MethodType.methodType(PACKET_DATA_SERIALIZER, int.class), "writeVarInt");
-        } else if (XReflection.supports(20, 2)) {
+        } else if (supports(20, 2)) {
             writeInt = Reflection.getMethod(PACKET_DATA_SERIALIZER, "c", int.class);
         } else {
             writeInt = Reflection.getMethod(PACKET_DATA_SERIALIZER, "d", int.class);
@@ -214,16 +223,16 @@ public final class PacketStand {
         getSerializer = Reflection.getMethod(DATA_WATCHER_OBJECT, "b", MethodType.methodType(DATA_WATCHER_SERIALIZER), "serializer");
         getIndex = Reflection.getMethod(DATA_WATCHER_OBJECT, "a", MethodType.methodType(int.class), "id");
         getTypeId = Reflection.getMethod(DATA_WATCHER_REGISTRY, "b", MethodType.methodType(int.class, DATA_WATCHER_SERIALIZER), true, true, "getSerializedId");
-        serialize = XReflection.supports(20, 6) ? null : Reflection.getMethod(DATA_WATCHER_SERIALIZER, "a", PACKET_DATA_SERIALIZER, Object.class);
+        serialize = supports(20, 6) ? null : Reflection.getMethod(DATA_WATCHER_SERIALIZER, "a", PACKET_DATA_SERIALIZER, Object.class);
         byString = Reflection.getMethod(ENTITY_TYPES, "a", MethodType.methodType(Optional.class, String.class), true, true, "byString");
-        codec = XReflection.supports(20, 6) ? Reflection.getMethod(DATA_WATCHER_SERIALIZER, "codec") : null;
+        codec = supports(20, 6) ? Reflection.getMethod(DATA_WATCHER_SERIALIZER, "codec") : null;
         encode = STREAM_ENCODER != null ? Reflection.getMethod(STREAM_ENCODER, "encode", Object.class, Object.class) : null;
         getHandle = Reflection.getMethod(CRAFT_PLAYER, "getHandle");
         sendPacket = Reflection.getMethod(SERVER_PLAYER_CONNECTION, "send", MethodType.methodType(void.class, PACKET), "b", "a", "sendPacket");
 
         try {
             // Get the protocol version, only needed for 1.17.
-            if (MINOR_NUMBER == 17) {
+            if (VERSION_LINE == 17) {
                 MethodHandle getVersion = Reflection.getMethod(SHARED_CONSTANTS, "getGameVersion", MethodType.methodType(GAME_VERSION), true, true);
                 MethodHandle getProtocol = Reflection.getMethod(GAME_VERSION, "getProtocolVersion", MethodType.methodType(int.class));
 
@@ -237,7 +246,7 @@ public final class PacketStand {
         }
 
         // Initialize constructors.
-        if (MINOR_NUMBER > 18) {
+        if (VERSION_LINE > 18) {
             packetSpawnEntityLiving = Reflection.getConstructor(
                     PACKET_SPAWN_ENTITY_LIVING,
                     int.class,
@@ -254,16 +263,16 @@ public final class PacketStand {
         } else {
             packetSpawnEntityLiving = Reflection.getPrivateConstructor(PACKET_SPAWN_ENTITY_LIVING, PACKET_DATA_SERIALIZER);
         }
-        packetEntityTeleport = XReflection.supports(21, 2) ?
+        packetEntityTeleport = supports(21, 2) ?
                 Reflection.getConstructor(PACKET_ENTITY_TELEPORT, int.class, POSITION_MOVE_ROTATION, Set.class, boolean.class)
                 : Reflection.getPrivateConstructor(PACKET_ENTITY_TELEPORT, PACKET_DATA_SERIALIZER);
-        packetEntityEquipment = (MINOR_NUMBER > 15) ?
+        packetEntityEquipment = (VERSION_LINE > 15) ?
                 Reflection.getConstructor(PACKET_ENTITY_EQUIPMENT, int.class, List.class) :
                 Reflection.getConstructor(PACKET_ENTITY_EQUIPMENT, int.class, ENUM_ITEM_SLOT, ITEM_STACK);
         packetEntityDestroy = Reflection.getConstructor(PACKET_ENTITY_DESTROY, PROTOCOL == 755 ? int.class : int[].class);
         vector3f = Reflection.getConstructor(VECTOR3F, float.class, float.class, float.class);
         packetDataSerializer = Reflection.getPrivateConstructor(PACKET_DATA_SERIALIZER, ByteBuf.class);
-        packetEntityMetadata = Reflection.getPrivateConstructor(PACKET_ENTITY_METADATA, XReflection.supports(20, 6) ? REGISTRY_FRIENDLY_BYTE_BUF : PACKET_DATA_SERIALIZER);
+        packetEntityMetadata = Reflection.getPrivateConstructor(PACKET_ENTITY_METADATA, supports(20, 6) ? REGISTRY_FRIENDLY_BYTE_BUF : PACKET_DATA_SERIALIZER);
         dataWatcherItem = Reflection.getConstructor(DATA_WATCHER_ITEM, DATA_WATCHER_OBJECT, Object.class);
         registryFriendlyByteBuf = REGISTRY_FRIENDLY_BYTE_BUF != null ? Reflection.getConstructor(REGISTRY_FRIENDLY_BYTE_BUF, ByteBuf.class, REGISTRY_ACCESS) : null;
         immutableRegistryAccess = IMMUTABLE_REGISTRY_ACCESS != null ? Reflection.getConstructor(IMMUTABLE_REGISTRY_ACCESS, List.class) : null;
@@ -291,13 +300,13 @@ public final class PacketStand {
         ARMOR_STAND_TYPE_ID = getTypeId(ARMOR_STAND);
         TEXT_DISPLAY = display ? getType(EntityType.TEXT_DISPLAY) : null;
         TEXT_DISPLAY_TYPE_ID = TEXT_DISPLAY != null ? getTypeId(TEXT_DISPLAY) : -1;
-        ITEM = XReflection.supports(20, 6) ? Reflection.getFieldValue(Reflection.getField(BUILT_IN_REGISTRIES, DEFAULTED_REGISTRY, "h", true, "ITEM")) : null;
+        ITEM = supports(20, 6) ? Reflection.getFieldValue(Reflection.getField(BUILT_IN_REGISTRIES, DEFAULTED_REGISTRY, "h", true, "ITEM")) : null;
 
-        if (XReflection.supports(20, 6)) {
+        if (supports(20, 6)) {
             DATA_COMPONENT_TYPE = Reflection.getFieldValue(Reflection.getField(
                     BUILT_IN_REGISTRIES,
                     DEFAULTED_REGISTRY,
-                    XReflection.supports(21) ? "aq" : "as",
+                    supports(21, 0) ? "aq" : "as",
                     true,
                     "DATA_COMPONENT_TYPE"));
         } else {
@@ -328,7 +337,7 @@ public final class PacketStand {
     }
 
     private Object createSpawnPacket() {
-        return spawn != null ? spawn : (spawn = MINOR_NUMBER > 18 ? after18SpawnPacket() : before18SpawnPacket());
+        return spawn != null ? spawn : (spawn = VERSION_LINE > 18 ? after18SpawnPacket() : before18SpawnPacket());
     }
 
     private @Nullable Object after18SpawnPacket() {
@@ -386,7 +395,7 @@ public final class PacketStand {
         if (teleport != null) return teleport;
 
         try {
-            if (XReflection.supports(21, 2)) {
+            if (supports(21, 2)) {
                 Object position = vec3d.invoke(location.getX(), location.getY(), location.getZ());
                 Object movement = positionMoveRotation.invoke(position, ZERO, location.getYaw(), location.getPitch());
                 return (teleport = packetEntityTeleport.invoke(id, movement, Collections.emptySet(), false));
@@ -458,7 +467,7 @@ public final class PacketStand {
                 Object item = asNMSCopy.invoke(temp != null ? temp : RoulettePlugin.EMPTY_ITEM);
 
                 Object packetEquipment;
-                if (MINOR_NUMBER > 15) {
+                if (VERSION_LINE > 15) {
                     packetEquipment = packetEntityEquipment.invoke(id, List.of(of.invoke(slot.getNmsObject(), item)));
                 } else {
                     packetEquipment = packetEntityEquipment.invoke(id, slot.getNmsObject(), item);
@@ -485,7 +494,7 @@ public final class PacketStand {
 
         try {
             Object packetSerializer;
-            if (XReflection.supports(20, 6)) {
+            if (supports(20, 6)) {
                 Object registry = immutableRegistryAccess.invoke(Arrays.asList(ITEM, DATA_COMPONENT_TYPE));
                 packetSerializer = registryFriendlyByteBuf.invoke(Unpooled.buffer(), registry);
             } else {
@@ -506,7 +515,7 @@ public final class PacketStand {
                 writeByte.invoke(packetSerializer, (byte) serializerIndex);
                 writeInt.invoke(packetSerializer, serializerTypeId);
 
-                if (XReflection.supports(20, 6)) {
+                if (supports(20, 6)) {
                     Object codecObject = codec.invoke(serializer);
                     encode.invoke(codecObject, packetSerializer, value);
                 } else {
@@ -561,6 +570,12 @@ public final class PacketStand {
         }
     }
 
+    public byte getEntityFlags() {
+        return (byte) ((settings.isFire() ? 0x01 : 0)
+                | (settings.isInvisible() ? 0x20 : 0)
+                | (settings.isGlow() ? 0x40 : 0));
+    }
+
     private void addPoses(@NotNull List<Object> dataWatcherItems, Object dwoObject, @NotNull EulerAngle angle) throws Throwable {
         dataWatcherItems.add(dataWatcherItem.invoke(dwoObject, vector3f.invoke(
                 (float) Math.toDegrees(angle.getX()),
@@ -594,6 +609,7 @@ public final class PacketStand {
     public void destroy() {
         sendPacket(world.getPlayers(), createDestroyEntitiesPacket());
         destroyed = true;
+        VirtualEntityGlowBridge.forget(id);
     }
 
     public void destroy(Player player) {
@@ -647,13 +663,13 @@ public final class PacketStand {
     private static int getTypeId(Object type) {
         Object ENTITY_TYPE;
 
-        if (XReflection.supports(19, 3)) {
+        if (supports(19, 3)) {
             Class<?> REGISTRIES = Reflection.getNMSClass("core.registries", "BuiltInRegistries");
 
             String field;
-            if (XReflection.supports(21, 11)) field = "g";
-            else if (XReflection.supports(21)) field = "f";
-            else if (XReflection.supports(20, 3)) field = "g";
+            if (supports(21, 11)) field = "g";
+            else if (supports(21, 0)) field = "f";
+            else if (supports(20, 3)) field = "g";
             else field = "h";
 
             ENTITY_TYPE = Reflection.getFieldValue(Reflection.getField(REGISTRIES, DEFAULTED_REGISTRY, field, true, "ENTITY_TYPE"));
@@ -661,9 +677,9 @@ public final class PacketStand {
             Class<?> REGISTRY = Reflection.getNMSClass("core", "IRegistry");
 
             String field;
-            if (XReflection.supports(19)) field = "X";
-            else if (MINOR_NUMBER == 18 && XReflection.PATCH_NUMBER == 2) field = "W";
-            else if (XReflection.supports(18)) field = "Z";
+            if (supports(19, 0)) field = "X";
+            else if (VERSION_LINE == 18 && XReflection.PATCH_NUMBER == 2) field = "W";
+            else if (supports(18, 0)) field = "Z";
             else field = "Y";
 
             ENTITY_TYPE = Reflection.getFieldValue(Reflection.getFieldGetter(REGISTRY, field));
@@ -671,7 +687,7 @@ public final class PacketStand {
 
         MethodHandle getId;
         Class<?> REGISTRY = Reflection.getNMSClass("core", "Registry");
-        if (XReflection.supports(18)) {
+        if (supports(18, 0)) {
             getId = Reflection.getMethod(REGISTRY, "a", MethodType.methodType(int.class, Object.class), "getId");
         } else {
             getId = Reflection.getMethod(REGISTRY, "getId", Object.class);
@@ -687,11 +703,17 @@ public final class PacketStand {
 
     @Getter
     public enum DWOData {
+        // Minecraft 26.x server jars are unobfuscated; prefer Mojang field names directly.
+        V_26_1(26, 1,
+                "DATA_SHARED_FLAGS_ID", "DATA_CUSTOM_NAME", "DATA_CUSTOM_NAME_VISIBLE",
+                "DATA_CLIENT_FLAGS", "DATA_HEAD_POSE", "DATA_BODY_POSE", "DATA_LEFT_ARM_POSE",
+                "DATA_RIGHT_ARM_POSE", "DATA_LEFT_LEG_POSE", "DATA_RIGHT_LEG_POSE",
+                "DATA_SCALE_ID", "DATA_TEXT_ID", "DATA_BACKGROUND_COLOR_ID"),
         V_21_9(21, 9, "aA", "bm", "bn", "n", "o", "p", "q", "r", "s", "t", "t", "aW", "aY"), // 21_10, 21_11
         V_21_6(21, 6, "az", "bl", "bm", "bS", "bT", "bU", "bV", "bW", "bX", "bY", "t", "aV", "aX"), // 21_7, 21_8
         V_21_5(21, 5, "am", "aR", "aS", "bw", "bx", "by", "bz", "bA", "bB", "bC", "t", "aH", "aJ"),
         V_21_4(21, 4, "am", "aO", "aP", "bI", "bJ", "bK", "bL", "bM", "bN", "bO", "t", "aG", "aI"),
-        V_21_2(22, 2, "am", "aO", "aP", "bJ", "bK", "bL", "bM", "bN", "bO", "bP", "t", "aG", "aI"),
+        V_21_2(21, 2, "am", "aO", "aP", "bJ", "bK", "bL", "bM", "bN", "bO", "bP", "t", "aG", "aI"),
         V_21(21, 0, "ap", "aQ", "aR", "bH", "bI", "bJ", "bK", "bL", "bM", "bN", "u", "aL", "aN"),
         V_20_6(20, 6, "ap", "aS", "aT", "bG", "bH", "bI", "bJ", "bK", "bL", "bM", "u", "aN", "aP"),
         V_20_2(20, 2, "ao", "aU", "aV", "bC", "bD", "bE", "bF", "bG", "bH", "bI", "u", "aM", "aO"),
@@ -755,7 +777,7 @@ public final class PacketStand {
         public static DWOData getByVersion() {
             for (DWOData data : values()) {
                 if (data != DWOData.V_MIXED
-                        && XReflection.supports(data.minor, data.patch)) return data;
+                        && supports(data.minor, data.patch)) return data;
             }
             return DWOData.V_MIXED;
         }

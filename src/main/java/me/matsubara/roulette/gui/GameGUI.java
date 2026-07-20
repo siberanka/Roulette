@@ -127,7 +127,7 @@ public final class GameGUI extends RouletteGUI {
 
         ItemBuilder builder = getItem(rule.name().toLowerCase(Locale.ROOT).replace("_", "-"))
                 .setType(bannerColor)
-                .addItemFlags(ItemFlag.HIDE_POTION_EFFECTS)
+                .addItemFlags(ItemFlag.HIDE_ADDITIONAL_TOOLTIP)
                 .setData(plugin.getRouletteRuleKey(), PersistentDataType.STRING, rule.name());
 
         // Surrender rule only applies to american tables.

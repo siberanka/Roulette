@@ -23,6 +23,9 @@ public final class PlayerQuit implements Listener {
 
         // Remove player from input.
         plugin.getInputManager().remove(player);
+        plugin.getSteerVehicle().removeInput(player);
+        plugin.getInteractionGuard().clear(player.getUniqueId());
+        if (plugin.getDataManager() != null) plugin.getDataManager().clearPlayer(player.getUniqueId());
 
         // Remove player from game when leaving.
         Game game = plugin.getGameManager().getGameByPlayer(player);

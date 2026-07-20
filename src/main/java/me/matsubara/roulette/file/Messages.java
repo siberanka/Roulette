@@ -73,7 +73,7 @@ public final class Messages {
                 repeater -= 40L;
                 if (repeater - 40L < -20L) cancel();
             }
-        }.runTaskTimerAsynchronously(plugin, 0L, 40L);
+        }.runTaskTimer(plugin, 0L, 40L);
     }
 
     private String getNPCMessage(@NotNull Game game, @NotNull Message message) {

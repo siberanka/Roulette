@@ -3,6 +3,7 @@ package me.matsubara.roulette.game.data;
 import com.cryptomorin.xseries.XSound;
 import com.cryptomorin.xseries.reflection.minecraft.NMSExtras;
 import fr.skytasul.glowingentities.GlowingEntities;
+import fr.skytasul.glowingentities.VirtualEntityGlowBridge;
 import lombok.Getter;
 import lombok.Setter;
 import me.matsubara.roulette.RoulettePlugin;
@@ -58,6 +59,9 @@ public final class Bet {
 
     // If this bet won.
     private boolean won = false;
+
+    // Refunds are idempotent: repeated close/quit/click events must never credit twice.
+    private boolean refunded;
 
     // Bet offsets.
     private Pair<Axis, double[]> offset;
@@ -234,11 +238,13 @@ public final class Bet {
         if (glowing == null || !hasStand()) return;
 
         try {
-            glowing.setGlowing(
+            VirtualEntityGlowBridge.setGlowing(
+                    glowing,
                     stand.getId(),
                     stand.getUniqueId().toString(),
                     player,
-                    game.getGlowColor(player));
+                    game.getGlowColor(player),
+                    stand.getEntityFlags());
 
             // After sending the metadata to the player, we have to disable the glow in the settings.
             StandSettings settings = stand.getSettings();
@@ -255,7 +261,7 @@ public final class Bet {
         if (glowing == null || !hasStand()) return;
 
         try {
-            glowing.unsetGlowing(stand.getId(), player);
+            VirtualEntityGlowBridge.unsetGlowing(glowing, stand.getId(), player);
             stand.getSettings().setGlow(false);
             stand.sendMetadata(player);
         } catch (ReflectiveOperationException exception) {

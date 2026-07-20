@@ -30,7 +30,7 @@ public final class ItemBuilder {
 
     private final ItemStack item;
 
-    private static final MethodHandle SET_BASE_POTION_TYPE = XReflection.supports(20, 6) ?
+    private static final MethodHandle SET_BASE_POTION_TYPE = XReflection.supports(1, 20, 6) ?
             Reflection.getMethod(PotionMeta.class, "setBasePotionType", PotionType.class) :
             null;
 

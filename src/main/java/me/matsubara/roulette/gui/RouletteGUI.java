@@ -12,6 +12,7 @@ import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Objects;
+import java.util.UUID;
 
 public abstract class RouletteGUI implements InventoryHolder {
 
@@ -20,6 +21,8 @@ public abstract class RouletteGUI implements InventoryHolder {
     protected final boolean paginated;
     protected int currentPage;
     protected int pages;
+    private final UUID sessionId = UUID.randomUUID();
+    private volatile boolean active = true;
 
     public RouletteGUI(RoulettePlugin plugin, String name) {
         this(plugin, name, false);
@@ -36,6 +39,18 @@ public abstract class RouletteGUI implements InventoryHolder {
     }
 
     public abstract Game getGame();
+
+    public UUID getSessionId() {
+        return sessionId;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
+    public void invalidate() {
+        active = false;
+    }
 
     public void handle(InventoryClickEvent event) {
         if (paginated) changePage(event);

@@ -126,7 +126,7 @@ public final class MapBuilder extends MapRenderer {
                     int targetX = x + w;
                     int targetY = y + h;
 
-                    if (XReflection.supports(19)) {
+                    if (XReflection.supports(1, 19, 0)) {
                         canvas.setPixelColor(targetX, targetY, color);
                     } else {
                         canvas.setPixel(targetX, targetY, byteColor);

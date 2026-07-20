@@ -15,12 +15,16 @@ import me.matsubara.roulette.model.stand.PacketStand;
 import org.apache.commons.lang3.ArrayUtils;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Player;
+import org.bukkit.Location;
 import org.bukkit.metadata.MetadataValue;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Comparator;
 import java.util.List;
+
+import static me.matsubara.roulette.security.InteractionGuard.Channel.ENTITY_PACKET;
+import static me.matsubara.roulette.security.InteractionGuard.Operation.JOIN_GAME;
 
 public final class UseEntity extends SimplePacketListenerAbstract {
 
@@ -33,8 +37,11 @@ public final class UseEntity extends SimplePacketListenerAbstract {
 
     @Override
     public void onPacketPlayReceive(@NotNull PacketPlayReceiveEvent event) {
+        if (plugin.isShuttingDown()) return;
         if (event.getPacketType() != PacketType.Play.Client.INTERACT_ENTITY) return;
         if (!(event.getPlayer() instanceof Player player)) return;
+        if (!plugin.getInteractionGuard().tryAcquire(
+                player.getUniqueId(), ENTITY_PACKET, java.time.Duration.ofMillis(75L))) return;
 
         WrapperPlayClientInteractEntity wrapper = new WrapperPlayClientInteractEntity(event);
 
@@ -43,24 +50,36 @@ public final class UseEntity extends SimplePacketListenerAbstract {
         if (action != WrapperPlayClientInteractEntity.InteractAction.INTERACT_AT) return;
 
         int entityId = wrapper.getEntityId();
-
-        for (Game game : plugin.getGameManager().getGames()) {
-            handleInteract(game, player, entityId, game.getModel().getStands(), game.getJoinHologram().getStands());
-        }
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline() || plugin.isShuttingDown()) return;
+            for (Game game : plugin.getGameManager().getGames()) {
+                if (handleInteract(game, player, entityId, game.getModel().getStands(), game.getJoinHologram().getStands())) {
+                    return;
+                }
+            }
+        });
     }
 
     @SafeVarargs
-    private void handleInteract(Game game, Player player, int entityId, List<PacketStand>... collections) {
-        stands:
+    private boolean handleInteract(Game game, Player player, int entityId, List<PacketStand>... collections) {
         for (List<PacketStand> collection : collections) {
             for (PacketStand stand : collection) {
-                if (handle(game, player, entityId, stand)) break stands;
+                if (handle(game, player, entityId, stand)) return true;
             }
         }
+        return false;
     }
 
     private boolean handle(Game game, Player player, int entityId, @NotNull PacketStand stand) {
         if (stand.getId() != entityId) return false;
+
+        Location standLocation = stand.getLocation();
+        if (stand.isDestroyed()
+                || standLocation.getWorld() == null
+                || !standLocation.getWorld().equals(player.getWorld())
+                || standLocation.distanceSquared(player.getEyeLocation()) > 36.0d) {
+            return true;
+        }
 
         Messages messages = plugin.getMessages();
 
@@ -116,18 +135,27 @@ public final class UseEntity extends SimplePacketListenerAbstract {
         // The player doesn't have the minimum amount of money required to play.
         if (!plugin.getChipManager().hasEnoughMoney(game, player)) return true;
 
-        // We need to do this part sync to prevent issues.
-        plugin.getServer().getScheduler().runTask(plugin, () -> {
+        if (!plugin.getInteractionGuard().tryLock(player.getUniqueId(), JOIN_GAME)) return true;
+        try {
+            // Revalidate after taking the lock. Packet ordering or another plugin may have
+            // changed the state between the initial checks and this transaction.
+            Game currentGame = plugin.getGameManager().getGameByPlayer(player);
+            if (!player.isOnline()
+                    || (currentGame != null && currentGame != game)
+                    || (game.isPlaying(player) && game.isSittingOn(player))
+                    || !game.canJoin()
+                    || game.isFull()) return true;
+
             PlayerRouletteEnterEvent enterEvent = new PlayerRouletteEnterEvent(game, player);
             plugin.getServer().getPluginManager().callEvent(enterEvent);
-            if (enterEvent.isCancelled()) return;
+            if (enterEvent.isCancelled()) return true;
 
             // If the entities are unloaded, then the chairs won't be valid after a while.
             game.handleChairs();
 
             // handleChairInteract() will return null ONLY if the seat is taken.
             Integer sitAt = handleChairInteract(game, player, stand.getSettings().getPartName());
-            if (sitAt == null) return;
+            if (sitAt == null) return true;
 
             // Try to get the closest chair to the player.
             if (sitAt == -1) {
@@ -143,7 +171,9 @@ public final class UseEntity extends SimplePacketListenerAbstract {
                     .replace("%player-name%", player.getName())
                     .replace("%playing%", String.valueOf(game.size()))
                     .replace("%max%", String.valueOf(game.getMaxPlayers())));
-        });
+        } finally {
+            plugin.getInteractionGuard().unlock(player.getUniqueId(), JOIN_GAME);
+        }
 
         return true;
     }

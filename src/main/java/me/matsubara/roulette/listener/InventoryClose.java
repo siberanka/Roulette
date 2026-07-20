@@ -28,6 +28,10 @@ public final class InventoryClose implements Listener {
         if (!(event.getPlayer() instanceof Player player)) return;
 
         Inventory inventory = event.getInventory();
+        if (plugin.isShuttingDown()) {
+            if (inventory.getHolder() instanceof me.matsubara.roulette.gui.RouletteGUI gui) gui.invalidate();
+            return;
+        }
 
         if (inventory.getHolder() instanceof GameGUI gui) {
             int taskId = gui.getTaskId();

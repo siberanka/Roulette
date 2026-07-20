@@ -31,7 +31,7 @@ public final class MoneyAnimation extends BukkitRunnable {
         this.toFinish = 0;
 
         game.setMoneyAnimation(this);
-        runTaskTimerAsynchronously(game.getPlugin(), 1L, 1L);
+        runTaskTimer(game.getPlugin(), 1L, 1L);
     }
 
     @Override

@@ -26,6 +26,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Parrot;
 import org.bukkit.entity.Player;
+import org.bukkit.event.entity.EntityDismountEvent;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -33,7 +34,6 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.spigotmc.event.entity.EntityDismountEvent;
 
 import java.io.File;
 import java.io.IOException;
@@ -54,7 +54,7 @@ public final class GameManager extends BukkitRunnable implements Listener {
     private static final MethodHandle GET_CURRENT_INPUT = Reflection.getMethod(Player.class, "getCurrentInput", false);
     private static final MethodHandle IS_SNEAK = INPUT != null ? Reflection.getMethod(INPUT, "isSneak", false) : null;
 
-    public static final boolean MODERN_APPROACH = XReflection.supports(21, 2);
+    public static final boolean MODERN_APPROACH = XReflection.supports(1, 21, 2);
 
     public GameManager(RoulettePlugin plugin) {
         this.plugin = plugin;
@@ -79,8 +79,6 @@ public final class GameManager extends BukkitRunnable implements Listener {
         }
     }
 
-    // This is deprecated and removed in 1.20.6,
-    // but as we are compiling with 1.20.1, the class will be changed on runtime.
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPlayerDismount(@NotNull EntityDismountEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;

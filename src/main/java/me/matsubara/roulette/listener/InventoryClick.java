@@ -14,6 +14,10 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
+import java.time.Duration;
+
+import static me.matsubara.roulette.security.InteractionGuard.Channel.GUI;
+
 public final class InventoryClick implements Listener {
 
     private final RoulettePlugin plugin;
@@ -24,49 +28,45 @@ public final class InventoryClick implements Listener {
 
     @EventHandler
     public void onInventoryDrag(@NotNull InventoryDragEvent event) {
-        InventoryHolder holder = event.getInventory().getHolder();
+        InventoryHolder holder = event.getView().getTopInventory().getHolder();
         if (!(holder instanceof RouletteGUI)) return;
-
-        if (event.getRawSlots().stream().noneMatch(integer -> integer < holder.getInventory().getSize())) return;
-
-        if (event.getRawSlots().size() == 1) {
-            InventoryClickEvent clickEvent = new InventoryClickEvent(
-                    event.getView(),
-                    InventoryType.SlotType.CONTAINER,
-                    event.getRawSlots().iterator().next(),
-                    ClickType.LEFT,
-                    InventoryAction.PICKUP_ONE);
-            plugin.getServer().getPluginManager().callEvent(clickEvent);
-        }
-
+        // Never synthesize a click from a drag. One drag can cover both inventories and
+        // historically caused the same logical action to be processed more than once.
         event.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onInventoryClick(@NotNull InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
 
-        Inventory inventory = event.getClickedInventory();
-        if (inventory == null) return;
+        Inventory top = event.getView().getTopInventory();
+        InventoryHolder holder = top.getHolder();
+        if (!(holder instanceof RouletteGUI gui)) return;
 
-        // Prevent moving items from player inventory to custom inventories by shift-clicking.
-        InventoryHolder tempHolder = event.getView().getTopInventory().getHolder();
-        if (inventory.getType() == InventoryType.PLAYER
-                && event.getAction() == InventoryAction.MOVE_TO_OTHER_INVENTORY
-                && tempHolder instanceof RouletteGUI) {
-            event.setCancelled(true);
+        boolean cancelledByAnotherHandler = event.isCancelled();
+        event.setCancelled(true);
+        if (cancelledByAnotherHandler) return;
+
+        if (plugin.isShuttingDown() || !gui.isActive() || gui.getInventory() != top) {
+            gui.invalidate();
+            plugin.getServer().getScheduler().runTask(plugin, player::closeInventory);
             return;
         }
 
-        InventoryHolder holder = inventory.getHolder();
-        if (!(holder instanceof RouletteGUI gui)) return;
+        // Fail closed for the player's inventory, number-key swaps, double clicks, drops,
+        // and clicks outside the top inventory.
+        Inventory clicked = event.getClickedInventory();
+        int rawSlot = event.getRawSlot();
+        if (clicked != top || rawSlot < 0 || rawSlot >= top.getSize()) return;
 
-        event.setCancelled(true);
+        if (!plugin.getInteractionGuard().tryAcquire(player.getUniqueId(), GUI, Duration.ofMillis(75L))) return;
 
-        ItemStack item = event.getCurrentItem();
+        // Re-read the authoritative server-side slot instead of trusting the event snapshot.
+        ItemStack item = top.getItem(rawSlot);
         if (item == null || !item.hasItemMeta()) return;
 
         // Handle.
+        event.setCurrentItem(item);
         XSound.play(Config.SOUND_CLICK.asString(), temp -> temp.forPlayers(player).play());
         gui.handle(event);
     }

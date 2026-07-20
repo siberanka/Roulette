@@ -37,7 +37,7 @@ public class MetadataModifier extends NPCModifier {
 
     @SuppressWarnings("UnusedReturnValue")
     public @NotNull MetadataModifier queueShoulderEntity(boolean left, @Nullable Parrot.Variant variant) {
-        if (XReflection.supports(21, 9)) {
+        if (XReflection.supports(1, 21, 9)) {
             // Since 1.21.9 we just have to send the variant id.
             queue(left ?
                     EntityMetadata.SHOULDER_ENTITY_LEFT_INT :
@@ -127,7 +127,7 @@ public class MetadataModifier extends NPCModifier {
                 Optional::of);
 
         public static final EntityMetadata<Boolean, Byte> SKIN_LAYERS = new EntityMetadata<>(
-                XReflection.supports(21, 9) ? 16 : 17,
+                XReflection.supports(1, 21, 9) ? 16 : 17,
                 EntityDataTypes.BYTE,
                 input -> input ? ALL_BUT_CAPE : 0);
 

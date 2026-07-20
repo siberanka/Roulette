@@ -1,6 +1,7 @@
 package me.matsubara.roulette.animation;
 
 import fr.skytasul.glowingentities.GlowingEntities;
+import fr.skytasul.glowingentities.VirtualEntityGlowBridge;
 import lombok.Getter;
 import me.matsubara.roulette.RoulettePlugin;
 import me.matsubara.roulette.file.Config;
@@ -76,7 +77,7 @@ public class DabAnimation extends BukkitRunnable {
         }
 
         game.setDabAnimation(this);
-        runTaskTimerAsynchronously(plugin, 1L, 1L);
+        runTaskTimer(plugin, 1L, 1L);
     }
 
     @Override
@@ -130,13 +131,12 @@ public class DabAnimation extends BukkitRunnable {
         World world = game.getLocation().getWorld();
         if (world == null) return;
 
-        int id = stand.getId();
         String team = stand.getUniqueId().toString();
         ChatColor glow = ColorUtils.getClosestChatColor(color);
 
         try {
             for (Player player : world.getPlayers()) {
-                glowing.setGlowing(id, team, player, glow);
+                VirtualEntityGlowBridge.setGlowing(glowing, stand.getId(), team, player, glow, stand.getEntityFlags());
                 stand.getSettings().setGlow(true);
                 stand.sendMetadata(seeing);
             }

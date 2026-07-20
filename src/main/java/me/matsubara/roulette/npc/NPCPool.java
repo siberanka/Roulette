@@ -33,7 +33,7 @@ public class NPCPool implements Listener, Runnable {
         this.plugin = plugin;
         Server server = this.plugin.getServer();
         server.getPluginManager().registerEvents(this, plugin);
-        server.getScheduler().runTaskTimerAsynchronously(plugin, this, 1L, 1L);
+        server.getScheduler().runTaskTimer(plugin, this, 1L, 1L);
     }
 
     @Override
@@ -136,7 +136,9 @@ public class NPCPool implements Listener, Runnable {
         double yDifference = playerLocation.getY() - npcLocation.getY();
         double zDifference = playerLocation.getZ() - npcLocation.getZ();
 
-        double distance = Math.sqrt(Math.pow(xDifference, 2) + Math.pow(yDifference, 2) + Math.pow(zDifference, 2));
+        double distanceSquared = Math.pow(xDifference, 2) + Math.pow(yDifference, 2) + Math.pow(zDifference, 2);
+        if (distanceSquared < 1.0E-8d) return false;
+        double distance = Math.sqrt(distanceSquared);
 
         float yaw = (float) (-Math.atan2(xDifference, zDifference) / Math.PI * 180.0d) % 360;
         float pitch = (float) (-Math.asin(yDifference / distance) / Math.PI * 180.0d);

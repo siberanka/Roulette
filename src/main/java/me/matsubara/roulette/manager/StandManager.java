@@ -37,7 +37,7 @@ public final class StandManager implements Listener, Runnable {
         this.plugin = plugin;
         Server server = this.plugin.getServer();
         server.getPluginManager().registerEvents(this, plugin);
-        server.getScheduler().runTaskTimerAsynchronously(plugin, this, 20L, 20L);
+        server.getScheduler().runTaskTimer(plugin, this, 20L, 20L);
     }
 
     @Override
@@ -116,54 +116,52 @@ public final class StandManager implements Listener, Runnable {
             if (spawn) return;
         }
 
-        // Spawn the entire model in another thread.
-        plugin.getPool().execute(() -> {
-            // Show/hide model stands.
-            handleStandRender(player, model.getStands(), show);
+        // Bukkit player/world state and model collections are main-thread confined.
+        // Show/hide model stands.
+        handleStandRender(player, model.getStands(), show);
 
-            // Show/hide holograms stands.
-            for (Bet bet : game.getAllBets()) {
+        // Show/hide holograms stands.
+        for (Bet bet : game.getAllBets()) {
 
-                // Show/hide chip stand.
-                if (bet.hasStand()) {
-                    handleStandRender(player, bet.getStand(), show);
-                }
-
-                // Show/hide hologram.
-                if (bet.hasHologram() && bet.getHologram().isVisibleTo(player)) {
-                    handleStandRender(player, bet.getHologram().getStands(), show);
-                }
+            // Show/hide chip stand.
+            if (bet.hasStand()) {
+                handleStandRender(player, bet.getStand(), show);
             }
 
-            // Show/hide join hologram stands.
-            Hologram join = game.getJoinHologram();
-            handleStandRender(player, join.getStands(), show && join.isVisibleTo(player));
-
-            // Show/hide spin hologram stands.
-            if (game.isSpinningGlobal() || game.isPlaying(player)) {
-                handleStandRender(player, game.getSpinHologram().getStands(), show);
+            // Show/hide hologram.
+            if (bet.hasHologram() && bet.getHologram().isVisibleTo(player)) {
+                handleStandRender(player, bet.getHologram().getStands(), show);
             }
+        }
 
-            // Show/hide selected stands.
-            PacketStand markerDollyOne = game.getMarkerDollyOne();
-            PacketStand markerDollyTwo = game.getMarkerDollyTwo();
-            if (markerDollyOne != null) handleStandRender(player, markerDollyOne, show);
-            if (markerDollyTwo != null) handleStandRender(player, markerDollyTwo, show);
+        // Show/hide join hologram stands.
+        Hologram join = game.getJoinHologram();
+        handleStandRender(player, join.getStands(), show && join.isVisibleTo(player));
 
-            // Show/hide money animation stands.
-            MoneyAnimation money = game.getMoneyAnimation();
-            if (money != null && money.getSeeing().contains(player)) {
-                handleStandRender(player, money.getMoneySlot(), show);
-            }
+        // Show/hide spin hologram stands.
+        if (game.isSpinningGlobal() || game.isPlaying(player)) {
+            handleStandRender(player, game.getSpinHologram().getStands(), show);
+        }
 
-            // Show/hide dab animation stands.
-            DabAnimation dab = game.getDabAnimation();
-            if (dab == null || !dab.getSeeing().contains(player)) return;
+        // Show/hide selected stands.
+        PacketStand markerDollyOne = game.getMarkerDollyOne();
+        PacketStand markerDollyTwo = game.getMarkerDollyTwo();
+        if (markerDollyOne != null) handleStandRender(player, markerDollyOne, show);
+        if (markerDollyTwo != null) handleStandRender(player, markerDollyTwo, show);
 
-            for (ArmorStandAnimator animator : dab.getAnimators().keySet()) {
-                handleStandRender(player, animator.getStand(), show);
-            }
-        });
+        // Show/hide money animation stands.
+        MoneyAnimation money = game.getMoneyAnimation();
+        if (money != null && money.getSeeing().contains(player)) {
+            handleStandRender(player, money.getMoneySlot(), show);
+        }
+
+        // Show/hide dab animation stands.
+        DabAnimation dab = game.getDabAnimation();
+        if (dab == null || !dab.getSeeing().contains(player)) return;
+
+        for (ArmorStandAnimator animator : dab.getAnimators().keySet()) {
+            handleStandRender(player, animator.getStand(), show);
+        }
     }
 
     private void handleStandRender(Player player, @NotNull Collection<PacketStand> stands, boolean show) {

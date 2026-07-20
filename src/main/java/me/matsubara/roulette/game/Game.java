@@ -341,7 +341,7 @@ public final class Game {
     }
 
     private void addTableNumbers() {
-        if (!experimental || !XReflection.supports(19, 4)) return;
+        if (!experimental || !XReflection.supports(1, 19, 4)) return;
 
         for (Slot slot : Slot.values(this)) {
             if (!slot.isSingle()) continue;
@@ -417,7 +417,7 @@ public final class Game {
 
         // Fix visual issue since 1.20.2.
         Location standLocation = temp.getLocation().clone();
-        if (XReflection.supports(20, 2)) standLocation.subtract(0.0d, 0.3d, 0.0d);
+        if (XReflection.supports(1, 20, 2)) standLocation.subtract(0.0d, 0.3d, 0.0d);
 
         return world.spawn(standLocation, ArmorStand.class, bukkit -> {
             StandSettings settings = temp.getSettings();
@@ -612,18 +612,26 @@ public final class Game {
 
     public void tryToReturnMoney(Player player, @Nullable Bet bet) {
         if (!state.isSelecting()) return;
+        UUID playerId = player.getUniqueId();
+        if (!plugin.getInteractionGuard().tryLock(
+                playerId, me.matsubara.roulette.security.InteractionGuard.Operation.REFUND)) return;
 
-        // Ignore prison bets.
-        double price = bet != null ?
-                (bet.hasChip() && !bet.isEnPrison() ? bet.getChip().price() : 0.0d) : // Single chip.
-                getBets(player).stream()
-                        .filter(temp -> temp.hasChip() && !temp.isEnPrison())
-                        .mapToDouble(temp -> temp.getChip().price())
-                        .sum(); // Multiple chips.
+        try {
+            List<Bet> refundable = bet != null ? List.of(bet) : List.copyOf(getBets(player));
+            refundable = refundable.stream()
+                    .filter(Bet::hasChip)
+                    .filter(temp -> !temp.isEnPrison() && !temp.isRefunded())
+                    .toList();
+            double price = refundable.stream().mapToDouble(temp -> temp.getChip().price()).sum();
+            if (!Double.isFinite(price) || price <= 0.0d) return;
+            if (!plugin.getEconomyExtension().deposit(player, price)) return;
 
-        if (price == 0.0d || !plugin.getEconomyExtension().deposit(player, price)) return;
-
-        sendMoneyReceivedMessage(player, price);
+            refundable.forEach(temp -> temp.setRefunded(true));
+            sendMoneyReceivedMessage(player, price);
+        } finally {
+            plugin.getInteractionGuard().unlock(
+                    playerId, me.matsubara.roulette.security.InteractionGuard.Operation.REFUND);
+        }
     }
 
     public void sendMoneyReceivedMessage(Player player, double money) {
@@ -1820,29 +1828,59 @@ public final class Game {
     }
 
     public boolean newBet(Player player, @NotNull Chip chip, boolean isNewBet) {
-        // Check if the player has the required money for this chip.
-        if (!plugin.getEconomyExtension().has(player, chip.price())) return false;
-
-        takeMoneyAndPlaceBet(player, chip, isNewBet);
-        return true;
+        return takeMoneyAndPlaceBet(player, chip, isNewBet);
     }
 
-    public void takeMoneyAndPlaceBet(Player player, @NotNull Chip chip, boolean isNewBet) {
+    public boolean takeMoneyAndPlaceBet(Player player, @NotNull Chip chip, boolean isNewBet) {
+        UUID playerId = player.getUniqueId();
+        if (!plugin.getInteractionGuard().tryLock(
+                playerId, me.matsubara.roulette.security.InteractionGuard.Operation.BET_TRANSACTION)) return false;
+
         double money = chip.price();
+        try {
+            if (!Double.isFinite(money) || money <= 0.0d || !isPlaying(player) || state.isSpinning() || state.isEnding()) {
+                return false;
+            }
 
-        // Take money from player.
-        EconomyExtension<?> economyExtension = plugin.getEconomyExtension();
-        if (!economyExtension.withdraw(player, money)) return;
+            EconomyExtension<?> economyExtension = plugin.getEconomyExtension();
+            double before = economyExtension.getBalance(player);
+            if (!Double.isFinite(before) || before < money || !economyExtension.has(player, money)) return false;
+            if (!economyExtension.withdraw(player, money)) return false;
 
-        Messages messages = plugin.getMessages();
+            try {
+                playerBet(player, chip, isNewBet);
+                Bet selected = getSelectedBet(player);
+                if (selected == null || !chip.equals(selected.getChip())) {
+                    rollbackBet(player, economyExtension, money);
+                    plugin.getLogger().warning("Rolled back an incomplete bet transaction for " + player.getName() + '.');
+                    return false;
+                }
+            } catch (RuntimeException exception) {
+                rollbackBet(player, economyExtension, money);
+                plugin.getLogger().log(java.util.logging.Level.SEVERE,
+                        "Rolled back a failed bet transaction for " + player.getName() + '.', exception);
+                return false;
+            }
 
-        messages.send(player, Messages.Message.SELECTED_AMOUNT, message -> message
-                .replace("%money%", PluginUtils.format(money))
-                .replace("%money-left%", PluginUtils.format(economyExtension.getBalance(player))));
+            Messages messages = plugin.getMessages();
+            messages.send(player, Messages.Message.SELECTED_AMOUNT, message -> message
+                    .replace("%money%", PluginUtils.format(money))
+                    .replace("%money-left%", PluginUtils.format(economyExtension.getBalance(player))));
+            if (!isNewBet) messages.send(player, Messages.Message.CONTROL);
+            return true;
+        } finally {
+            plugin.getInteractionGuard().unlock(
+                    playerId, me.matsubara.roulette.security.InteractionGuard.Operation.BET_TRANSACTION);
+        }
+    }
 
-        if (!isNewBet) messages.send(player, Messages.Message.CONTROL);
-
-        playerBet(player, chip, isNewBet);
+    private void rollbackBet(@NotNull Player player,
+                             @NotNull EconomyExtension<?> economyExtension,
+                             double money) {
+        if (!economyExtension.deposit(player, money)) {
+            plugin.getLogger().severe("CRITICAL: economy rollback failed for " + player.getName()
+                    + " (amount=" + PluginUtils.format(money) + "). Review the economy provider logs.");
+        }
     }
 
     private void playerBet(Player player, Chip chip, boolean isNewBet) {
@@ -1854,7 +1892,10 @@ public final class Game {
 
         // Set the chip of the bet.
         Bet bet = getSelectedBet(player);
-        if (bet != null) bet.setChip(chip);
+        if (bet != null) {
+            bet.setChip(chip);
+            bet.setRefunded(false);
+        }
 
         // After adding a new bet, we only want to show the hologram of the SELECTED bet.
         handlePlayerBetHolograms(player);

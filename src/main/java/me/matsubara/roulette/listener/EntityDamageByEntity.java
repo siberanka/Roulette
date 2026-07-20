@@ -24,7 +24,7 @@ public final class EntityDamageByEntity implements Listener {
     public void onEntityDamageByEntity(@NotNull EntityDamageByEntityEvent event) {
         Entity damager = event.getDamager();
 
-        if (damager.getType() == EntityType.FIREWORK) {
+        if (damager.getType() == EntityType.FIREWORK_ROCKET) {
             // Disable firework damage when @instant-explode is true.
             if (event.getDamager().hasMetadata("isRoulette")) event.setCancelled(true);
             return;

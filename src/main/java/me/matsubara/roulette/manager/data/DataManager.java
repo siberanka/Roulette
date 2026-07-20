@@ -16,18 +16,27 @@ import org.jetbrains.annotations.Nullable;
 import java.io.File;
 import java.sql.*;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.*;
+import java.util.logging.Level;
 
 public class DataManager {
 
     private final RoulettePlugin plugin;
     private final File databaseFile;
-    private final @Getter List<RouletteSession> sessions = new ArrayList<>();
-    private final @Getter List<MapRecord> maps = new ArrayList<>();
-    private final ExecutorService executor = Executors.newFixedThreadPool(4);
+    private final @Getter List<RouletteSession> sessions = new CopyOnWriteArrayList<>();
+    private final @Getter List<MapRecord> maps = new CopyOnWriteArrayList<>();
+    private final ExecutorService executor = new ThreadPoolExecutor(
+            1,
+            1,
+            0L,
+            TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(512),
+            runnable -> {
+                Thread thread = new Thread(runnable, "roulette-database");
+                thread.setDaemon(true);
+                return thread;
+            },
+            new ThreadPoolExecutor.AbortPolicy());
     private final Map<UUID, PlayerStats> stats = new ConcurrentHashMap<>();
 
     public DataManager(@NotNull RoulettePlugin plugin) {
@@ -38,7 +47,10 @@ public class DataManager {
             initTables();
             initSessions();
             initMaps();
-        }, executor);
+        }, executor).exceptionally(error -> {
+            plugin.getLogger().log(Level.SEVERE, "Database initialization failed safely.", error);
+            return null;
+        });
     }
 
     private Connection getConnection() throws SQLException {
@@ -87,6 +99,11 @@ public class DataManager {
 
     @SuppressWarnings("SameParameterValue")
     private void ensureColumn(Connection connection, String table, String column, String defaultValue) throws SQLException {
+        if (!table.matches("[A-Za-z_][A-Za-z0-9_]*")
+                || !column.matches("[A-Za-z_][A-Za-z0-9_]*")
+                || !defaultValue.matches("[A-Z_]{1,32}")) {
+            throw new SQLException("Unsafe schema identifier rejected.");
+        }
         try (ResultSet result = connection.getMetaData().getColumns(null, null, table, column)) {
             if (result.next()) return;
 
@@ -141,33 +158,39 @@ public class DataManager {
 
     private void saveSession(@NotNull RouletteSession session) {
         String sql = "INSERT INTO roulette_sessions (roulette_session_uuid, roulette_table_name, winning_slot, game_type, session_date) VALUES (?, ?, ?, ?, ?);";
-        try (Connection connection = getConnection(); PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setBytes(1, PluginUtils.toBytes(session.sessionUUID()));
-            statement.setString(2, session.name());
-            statement.setString(3, session.slot().name());
-            statement.setString(4, session.type().name());
-            statement.setLong(5, session.timestamp());
-            statement.executeUpdate();
+        try (Connection connection = getConnection()) {
+            connection.setAutoCommit(false);
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setBytes(1, PluginUtils.toBytes(session.sessionUUID()));
+                statement.setString(2, session.name());
+                statement.setString(3, session.slot().name());
+                statement.setString(4, session.type().name());
+                statement.setLong(5, session.timestamp());
+                statement.executeUpdate();
 
-            // After saving session, save results.
-            session.results().forEach(this::savePlayerResults);
+                for (PlayerResult result : List.copyOf(session.results())) {
+                    savePlayerResult(connection, result);
+                }
+                connection.commit();
+            } catch (SQLException exception) {
+                connection.rollback();
+                throw exception;
+            }
         } catch (SQLException exception) {
-            exception.printStackTrace();
+            plugin.getLogger().log(Level.SEVERE, "Could not atomically save roulette session " + session.sessionUUID(), exception);
         }
     }
 
-    private void savePlayerResults(@NotNull PlayerResult result) {
+    private void savePlayerResult(@NotNull Connection connection, @NotNull PlayerResult result) throws SQLException {
         String sql = "INSERT INTO player_results (player_uuid, roulette_session_uuid, win, money_involved, player_slot) VALUES (?, ?, ?, ?, ?)";
         WinData.WinType win = result.win();
-        try (Connection connection = getConnection(); PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setBytes(1, PluginUtils.toBytes(result.playerUUID()));
             statement.setBytes(2, PluginUtils.toBytes(result.sessionUUID()));
             statement.setString(3, win != null ? win.name() : "DEFEAT");
-            statement.setInt(4, (int) (result.money() * 100));
+            statement.setLong(4, Math.round(result.money() * 100.0d));
             statement.setString(5, result.slot().name());
             statement.executeUpdate();
-        } catch (SQLException exception) {
-            exception.printStackTrace();
         }
     }
 
@@ -268,7 +291,7 @@ public class DataManager {
                         PluginUtils.toUUID(set.getBytes("player_uuid")),
                         sessionUUID,
                         PluginUtils.getOrNull(WinData.WinType.class, set.getString("win")),
-                        set.getInt("money_involved") / 100.0d,
+                        set.getLong("money_involved") / 100.0d,
                         PluginUtils.getOrNull(Slot.class, set.getString("player_slot"))));
             }
         } catch (SQLException exception) {
@@ -328,5 +351,23 @@ public class DataManager {
                 new PlayerStats(plugin, player));
         if (stats.isExpired()) stats.resetStats();
         return stats;
+    }
+
+    public void clearPlayer(@NotNull UUID playerId) {
+        stats.remove(playerId);
+    }
+
+    public void close() {
+        executor.shutdown();
+        try {
+            if (!executor.awaitTermination(10L, TimeUnit.SECONDS)) {
+                plugin.getLogger().warning("Database queue did not drain in time; cancelling remaining work.");
+                executor.shutdownNow();
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            executor.shutdownNow();
+        }
+        stats.clear();
     }
 }

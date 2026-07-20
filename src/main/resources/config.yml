@@ -5,7 +5,7 @@
 # | | \ \ (_) | |_| | |  __/ |_| ||  __/
 # |_|  \_\___/ \__,_|_|\___|\__|\__\___|
 #
-# Developed by Matsuneitor.
+# Developed by Matsuneitor; Minecraft 1.21.x/26.x maintenance by SiberAnka.
 # :)
 #
 # ITEM FORMAT:
@@ -58,6 +58,15 @@
 
 # Don't touch this!
 config-version: 1
+
+# Checks the official SiberAnka GitHub releases without blocking the server thread.
+# Players with the roulette.update permission (OP by default) are notified on join.
+update-checker:
+  enabled: true
+  repository: "siberanka/Roulette"
+  notify-ops: true
+  interval-hours: 6
+  timeout-seconds: 8
 
 # If true, the experimental features will be enabled.
 # These features are still under development and may be incomplete or need to be optimized.

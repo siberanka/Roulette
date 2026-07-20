@@ -18,17 +18,18 @@ import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.metadata.FixedMetadataValue;
 import org.jetbrains.annotations.NotNull;
 
-import java.io.BufferedReader;
-import java.io.DataOutputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.RejectedExecutionException;
 
 public final class InputManager implements Listener {
 
@@ -38,32 +39,40 @@ public final class InputManager implements Listener {
     public InputManager(RoulettePlugin plugin) {
         this.plugin = plugin;
         this.plugin.getServer().getPluginManager().registerEvents(this, plugin);
-        this.players = new HashMap<>();
+        this.players = new ConcurrentHashMap<>();
     }
 
     @EventHandler(priority = EventPriority.LOW)
     public void onAsyncPlayerChat(@NotNull AsyncPlayerChatEvent event) {
         Player player = event.getPlayer();
-        if (!player.hasMetadata("rouletteEditing")) return;
-
         InputType type = players.get(player.getUniqueId());
         if (type == null) return;
 
         String message = ChatColor.stripColor(event.getMessage());
+        if (message == null) return;
+        if (message.length() > 512) message = message.substring(0, 512);
+        String input = message;
+        event.setCancelled(true);
+        plugin.getServer().getScheduler().runTask(plugin, () -> handleInput(player, type, input));
+    }
+
+    private void handleInput(@NotNull Player player, @NotNull InputType type, @NotNull String message) {
+        if (plugin.isShuttingDown() || !player.isOnline() || !player.hasMetadata("rouletteEditing")) return;
+
         Messages messages = plugin.getMessages();
         GameManager gameManager = plugin.getGameManager();
 
         if (message.equalsIgnoreCase(Config.CANCEL_WORD.asString())) {
             messages.send(player, Messages.Message.REQUEST_CANCELLED);
-            event.setCancelled(true);
             remove(player);
             return;
         }
 
         Game game = gameManager.getGame(player.getMetadata("rouletteEditing").get(0).asString());
-        if (game == null) return;
-
-        event.setCancelled(true);
+        if (game == null) {
+            remove(player);
+            return;
+        }
 
         if (type == InputType.ACCOUNT_NAME) {
             if (isInvalidPlayerName(player, message)) return;
@@ -96,48 +105,87 @@ public final class InputManager implements Listener {
             messages.send(player, Messages.Message.NPC_RENAMED);
             gameManager.save(game);
         } else {
-            plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
-                try {
-                    URL target = new URL("https://api.mineskin.org/generate/url");
+            if (!isValidTextureUrl(message)) {
+                messages.send(player, Messages.Message.REQUEST_INVALID);
+                remove(player);
+                return;
+            }
 
-                    HttpURLConnection connection = (HttpURLConnection) target.openConnection();
-                    connection.setRequestMethod("POST");
-                    connection.setDoOutput(true);
-                    connection.setConnectTimeout(1000);
-                    connection.setReadTimeout(30000);
-
-                    DataOutputStream out = new DataOutputStream(connection.getOutputStream());
-                    out.writeBytes("url=" + URLEncoder.encode(message, StandardCharsets.UTF_8));
-                    out.close();
-
-                    BufferedReader reader = new BufferedReader(
-                            new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8));
-
-                    JsonObject textureObject = JsonParser.parseReader(reader)
-                            .getAsJsonObject()
-                            .getAsJsonObject("data")
-                            .getAsJsonObject("texture");
-
-                    reader.close();
-
-                    String texture = textureObject.get("value").getAsString();
-                    String signature = textureObject.get("signature").getAsString();
-
-                    connection.disconnect();
-
-                    String name = game.getNPCName() == null ? "" : game.getNPCName();
-                    game.setNPC(name, texture, signature);
-                    messages.send(player, Messages.Message.NPC_TEXTURIZED);
-                    gameManager.save(game);
-
-                } catch (IOException throwable) {
-                    messages.send(player, Messages.Message.REQUEST_INVALID);
-                    throwable.printStackTrace();
-                }
-            });
+            try {
+                plugin.getPool().execute(() -> fetchTexture(message, game, player));
+            } catch (RejectedExecutionException exception) {
+                messages.send(player, Messages.Message.REQUEST_INVALID);
+                plugin.getLogger().warning("Texture request rejected because the worker queue is full.");
+            }
         }
 
         remove(player);
+    }
+
+    private void fetchTexture(@NotNull String sourceUrl, @NotNull Game game, @NotNull Player player) {
+        HttpURLConnection connection = null;
+        try {
+            URL target = URI.create("https://api.mineskin.org/generate/url").toURL();
+            connection = (HttpURLConnection) target.openConnection();
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setConnectTimeout(3_000);
+            connection.setReadTimeout(20_000);
+            connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+
+            byte[] request = ("url=" + URLEncoder.encode(sourceUrl, StandardCharsets.UTF_8))
+                    .getBytes(StandardCharsets.UTF_8);
+            connection.setFixedLengthStreamingMode(request.length);
+            try (OutputStream output = connection.getOutputStream()) {
+                output.write(request);
+            }
+
+            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) throw new IOException("MineSkin HTTP " + connection.getResponseCode());
+            byte[] response;
+            try (InputStream input = connection.getInputStream()) {
+                response = input.readNBytes(1_048_577);
+            }
+            if (response.length > 1_048_576) throw new IOException("MineSkin response exceeded 1 MiB");
+
+            JsonObject textureObject = JsonParser.parseString(new String(response, StandardCharsets.UTF_8))
+                    .getAsJsonObject()
+                    .getAsJsonObject("data")
+                    .getAsJsonObject("texture");
+            String texture = textureObject.get("value").getAsString();
+            String signature = textureObject.get("signature").getAsString();
+            if (texture.length() > 16_384 || signature.length() > 16_384) throw new IOException("MineSkin payload fields were oversized");
+
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (plugin.isShuttingDown() || plugin.getGameManager().getGame(game.getName()) != game) return;
+                String name = game.getNPCName() == null ? "" : game.getNPCName();
+                game.setNPC(name, texture, signature);
+                plugin.getMessages().send(player, Messages.Message.NPC_TEXTURIZED);
+                plugin.getGameManager().save(game);
+            });
+        } catch (IOException | RuntimeException exception) {
+            plugin.getLogger().warning("MineSkin request failed safely: " + exception.getMessage());
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (player.isOnline()) plugin.getMessages().send(player, Messages.Message.REQUEST_INVALID);
+            });
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private boolean isValidTextureUrl(@NotNull String value) {
+        if (value.length() > 512) return false;
+        try {
+            URI uri = URI.create(value);
+            String host = uri.getHost();
+            return "https".equalsIgnoreCase(uri.getScheme())
+                    && host != null
+                    && uri.getUserInfo() == null
+                    && (uri.getPort() == -1 || uri.getPort() == 443)
+                    && !host.equalsIgnoreCase("localhost")
+                    && !host.endsWith(".local");
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
     }
 
     private boolean isInvalidPlayerName(Player player, @NotNull String message) {
